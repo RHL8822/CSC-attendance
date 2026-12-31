@@ -3,142 +3,134 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Attendance</title>
-  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <title>CSC Attendance</title>
+  <script src="https://unpkg.com/html5-qrcode" defer></script>
   <style>
     :root {
-      --navy: #0a192f;
-      --navy-light: #172a45;
-      --white: #ffffff;
-      --muted: #cbd5e1;
-      --green: #16a34a;
-      --red: #dc2626;
+      --bg: #0b1628;
+      --card: #12233f;
+      --accent: #2563eb;
+      --ok: #16a34a;
+      --err: #dc2626;
+      --text: #f8fafc;
+      --muted: #94a3b8;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    body { background: var(--navy); color: var(--white); min-height: 100vh; padding: 16px; }
-    .container { max-width: 520px; margin: 0 auto; }
-    header { text-align: center; padding: 16px 0 20px; }
-    header h1 { font-size: 1.5rem; letter-spacing: 0.5px; }
-    header p { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
-    .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
-    .tab-btn { flex: 1; padding: 12px; border: 1px solid #334155; background: var(--navy-light); color: var(--white); border-radius: 8px; font-weight: 600; cursor: pointer; }
-    .tab-btn.active { background: var(--white); color: var(--navy); }
-    .card { background: var(--navy-light); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
-    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
-    input, select { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #475569; background: var(--navy); color: var(--white); margin-bottom: 12px; font-size: 1rem; }
-    button.primary { width: 100%; padding: 14px; border: none; border-radius: 8px; background: var(--white); color: var(--navy); font-weight: 700; font-size: 1rem; cursor: pointer; }
-    button.secondary { width: 100%; padding: 10px; border: 1px solid #64748b; border-radius: 8px; background: transparent; color: var(--white); font-weight: 600; cursor: pointer; margin-top: 8px; }
-    button.danger { padding: 6px 10px; border: none; border-radius: 6px; background: var(--red); color: var(--white); font-size: 0.8rem; cursor: pointer; }
-    .status { padding: 12px; border-radius: 8px; margin-top: 12px; font-weight: 600; font-size: 0.95rem; text-align: center; display: none; }
-    .status.ok { display: block; background: rgba(22, 163, 74, 0.2); border: 1px solid var(--green); color: #86efac; }
-    .status.err { display: block; background: rgba(220, 38, 38, 0.2); border: 1px solid var(--red); color: #fca5a5; }
-    #reader { width: 100%; border-radius: 8px; overflow: hidden; margin-top: 12px; }
-    .list-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #334155; font-size: 0.9rem; }
-    .list-item:last-child { border-bottom: none; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    .app { max-width: 480px; margin: 0 auto; }
+    h1 { margin: 0 0 12px; font-size: 1.35rem; letter-spacing: 0.04em; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+    .tabs button {
+      flex: 1; padding: 10px; border: 0; border-radius: 8px;
+      background: var(--card); color: var(--text); font-weight: 600; cursor: pointer;
+    }
+    .tabs button.active { background: var(--accent); }
+    .card { background: var(--card); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin: 10px 0 4px; }
+    select, input, button.action {
+      width: 100%; padding: 11px; border-radius: 8px; border: 1px solid #334155;
+      background: #0b1628; color: var(--text); font-size: 1rem;
+    }
+    .row { display: flex; gap: 8px; margin-top: 10px; }
+    .row button { flex: 1; }
+    button.action { background: var(--accent); border: 0; font-weight: 700; cursor: pointer; margin-top: 12px; }
+    button.secondary { background: #1e293b; border: 1px solid #475569; }
+    #reader { width: 100%; margin-top: 12px; border-radius: 8px; overflow: hidden; }
+    .status { margin-top: 12px; padding: 10px; border-radius: 8px; font-size: 0.9rem; display: none; }
+    .status.ok { display: block; background: rgba(22, 163, 74, 0.2); border: 1px solid var(--ok); }
+    .status.err { display: block; background: rgba(220, 38, 38, 0.2); border: 1px solid var(--err); }
+    .meta { font-size: 0.82rem; color: var(--muted); margin-top: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin-top: 8px; }
+    th, td { padding: 6px; border-bottom: 1px solid #253858; text-align: left; }
     .hidden { display: none; }
-    #print-sheet { display: none; text-align: center; color: #000; background: #fff; padding: 40px; }
-    @media print {
-      body { background: #fff; padding: 0; }
-      .no-print { display: none !important; }
-      #print-sheet { display: block !important; }
-    }
   </style>
 </head>
 <body>
-  <div class="container no-print">
-    <header>
-      <h1>ATTENDANCE</h1>
-      <p id="shop-gps-label">Shop GPS: Not set</p>
-    </header>
-
+  <div class="app">
+    <h1>CSC ATTENDANCE</h1>
     <div class="tabs">
-      <button class="tab-btn active" onclick="switchTab('scan')">Staff Scan</button>
-      <button class="tab-btn" onclick="switchTab('admin')">Admin</button>
+      <button id="tabScan" class="active" onclick="switchTab('scan')">Staff Scan</button>
+      <button id="tabAdmin" onclick="switchTab('admin')">Admin</button>
     </div>
 
-    <div id="view-scan">
-      <div class="card">
-        <label for="staff-select">Select Staff Member</label>
-        <select id="staff-select"></select>
+    <div id="scanView" class="card">
+      <label for="staffSelect">Staff Member</label>
+      <select id="staffSelect"></select>
 
-        <label for="scan-type">Attendance Type</label>
-        <select id="scan-type">
-          <option value="IN">CHECK IN</option>
-          <option value="OUT">CHECK OUT</option>
-        </select>
+      <label for="typeSelect">Attendance Type</label>
+      <select id="typeSelect">
+        <option value="CHECK IN">CHECK IN</option>
+        <option value="CHECK OUT">CHECK OUT</option>
+      </select>
 
-        <button class="primary" id="start-scan-btn" onclick="startScanner()">Start QR Camera Scan</button>
-        <button class="secondary hidden" id="stop-scan-btn" onclick="stopScanner()">Stop Camera</button>
-        <div id="reader"></div>
-        <div id="scan-status" class="status"></div>
-      </div>
-
-      <div class="card">
-        <h3 style="font-size:1rem; margin-bottom:10px;">Today's Logs</h3>
-        <div id="today-logs"></div>
-      </div>
+      <button class="action" onclick="startScan()">Start QR Camera Scan</button>
+      <div id="reader"></div>
+      <div id="statusBox" class="status"></div>
+      <div id="gpsMeta" class="meta">Shop GPS: Not set</div>
     </div>
 
-    <div id="view-admin" class="hidden">
-      <div id="admin-lock" class="card">
-        <label for="pin-input">Enter Admin PIN</label>
-        <input type="password" id="pin-input" placeholder="1234" inputmode="numeric" />
-        <button class="primary" onclick="unlockAdmin()">Unlock Admin</button>
-        <div id="pin-status" class="status"></div>
+    <div id="adminView" class="card hidden">
+      <div id="pinGate">
+        <label for="pinInput">Admin PIN</label>
+        <input id="pinInput" type="password" inputmode="numeric" placeholder="Enter PIN" />
+        <button class="action" onclick="unlockAdmin()">Unlock Admin</button>
       </div>
 
-      <div id="admin-panel" class="hidden">
-        <div class="card">
-          <h3 style="font-size:1rem; margin-bottom:10px;">Shop Location (50m Geofence)</h3>
-          <p id="admin-gps-info" style="font-size:0.85rem; color:var(--muted); margin-bottom:10px;"></p>
-          <button class="primary" onclick="setShopGPS()">Set Current Location as Shop GPS</button>
-          <button class="secondary" onclick="printQRSheet()">Print A4 QR Sheet</button>
-          <div id="gps-status" class="status"></div>
+      <div id="adminPanel" class="hidden">
+        <button class="action" onclick="saveShopLocation()">Set Shop GPS Here</button>
+        <div id="adminGpsInfo" class="meta"></div>
+
+        <label for="newStaffInput">Add Staff Name</label>
+        <div class="row">
+          <input id="newStaffInput" type="text" placeholder="Staff name" />
+          <button class="action secondary" style="width:auto;margin-top:0" onclick="addStaff()">Add</button>
         </div>
 
-        <div class="card">
-          <h3 style="font-size:1rem; margin-bottom:10px;">Manage Staff</h3>
-          <input type="text" id="new-staff-name" placeholder="Staff member name" />
-          <button class="primary" onclick="addStaff()">Add Staff</button>
-          <div id="staff-list" style="margin-top:12px;"></div>
-        </div>
+        <button class="action secondary" onclick="exportCsv()">Export Local CSV</button>
 
-        <div class="card">
-          <h3 style="font-size:1rem; margin-bottom:10px;">All Attendance Logs</h3>
-          <button class="secondary" onclick="exportCSV()">Download CSV</button>
-          <div id="all-logs" style="margin-top:12px;"></div>
-        </div>
+        <table>
+          <thead>
+            <tr><th>Date</th><th>Time</th><th>Name</th><th>Type</th><th>Dist</th></tr>
+          </thead>
+          <tbody id="logBody"></tbody>
+        </table>
       </div>
     </div>
-  </div>
-
-  <div id="print-sheet">
-    <h1 style="font-size:28px; margin-bottom:10px;">COMMON SERVICE CENTRE</h1>
-    <p style="font-size:18px; margin-bottom:30px;">Scan this QR code to mark Staff Attendance</p>
-    <img id="print-qr-img" src="https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=CSC-ATT-VERIFIED-2026" alt="CSC Attendance QR" style="width:320px; height:320px;" />
-    <p style="margin-top:30px; font-size:14px; color:#333;">Code: CSC-ATT-VERIFIED-2026</p>
   </div>
 
   <script>
-    const ADMIN_PIN = '1234';
-    const QR_TOKEN = 'CSC-ATT-VERIFIED-2026';
+    const QR_PAYLOAD = 'CSC-ATT-VERIFIED-2026';
     const MAX_RADIUS_METERS = 50;
+    const SHEET_URL = 'PASTE_YOUR_EXEC_URL_HERE';
+    const ADMIN_PIN = '1234';
 
-    let settings = JSON.parse(localStorage.getItem('csc_settings') || '{}');
-    let staff = JSON.parse(localStorage.getItem('csc_staff') || '["Staff 1"]');
-    let logs = JSON.parse(localStorage.getItem('csc_logs') || '[]');
-    let html5QrCode = null;
+    const STORAGE_KEYS = {
+      staff: 'csc_att_staff_v1',
+      logs: 'csc_att_logs_v1',
+      shop: 'csc_att_shop_v1'
+    };
 
-    function saveData() {
-      localStorage.setItem('csc_settings', JSON.stringify(settings));
-      localStorage.setItem('csc_staff', JSON.stringify(staff));
-      localStorage.setItem('csc_logs', JSON.stringify(logs));
+    let scanner = null;
+    let isHandlingScan = false;
+
+    function loadJson(key, fallback) {
+      try {
+        return JSON.parse(localStorage.getItem(key)) ?? fallback;
+      } catch {
+        return fallback;
+      }
     }
 
-    function showStatus(id, msg, isOk) {
-      const el = document.getElementById(id);
-      el.textContent = msg;
-      el.className = 'status ' + (isOk ? 'ok' : 'err');
+    function saveJson(key, value) {
+      localStorage.setItem(key, JSON.stringify(value));
+    }
+
+    function getStaff() {
+      const existing = loadJson(STORAGE_KEYS.staff, null);
+      if (existing && existing.length) return existing;
+      const defaults = ['Staff 1', 'Staff 2'];
+      saveJson(STORAGE_KEYS.staff, defaults);
+      return defaults;
     }
 
     function distanceMeters(lat1, lon1, lat2, lon2) {
@@ -146,167 +138,202 @@
       const toRad = d => (d * Math.PI) / 180;
       const dLat = toRad(lat2 - lat1);
       const dLon = toRad(lon2 - lon1);
-      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
       return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
     }
 
+    function getPosition() {
+      return new Promise((resolve, reject) => {
+        if (!navigator.geolocation) {
+          reject(new Error('Geolocation is not supported on this device.'));
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: true,
+          timeout: 12000,
+          maximumAge: 0
+        });
+      });
+    }
+
+    function showStatus(msg, ok = true) {
+      const box = document.getElementById('statusBox');
+      box.textContent = msg;
+      box.className = status ${ok ? 'ok' : 'err'};
+    }
+
     function render() {
-      const gpsText = settings.lat ? `Shop GPS: ${settings.lat.toFixed(5)}, ${settings.lon.toFixed(5)}` : 'Shop GPS: Not set';
-      document.getElementById('shop-gps-label').textContent = gpsText;
-      document.getElementById('admin-gps-info').textContent = gpsText;
+      const staff = getStaff();
+      const select = document.getElementById('staffSelect');
+      const current = select.value;
+      select.innerHTML = staff.map(name => <option value="${name}">${name}</option>).join('');
+      if (current && staff.includes(current)) select.value = current;
 
-      const select = document.getElementById('staff-select');
-      select.innerHTML = staff.map(s => `<option value="${s}">${s}</option>`).join('');
+      const shop = loadJson(STORAGE_KEYS.shop, null);
+      const gpsText = shop
+        ? Shop GPS: ${shop.lat.toFixed(5)}, ${shop.lng.toFixed(5)} (${MAX_RADIUS_METERS}m)
+        : 'Shop GPS: Not set';
+      document.getElementById('gpsMeta').textContent = gpsText;
+      document.getElementById('adminGpsInfo').textContent = gpsText;
 
-      document.getElementById('staff-list').innerHTML = staff.map((s, i) => `
-        <div class="list-item">
-          <span>${s}</span>
-          <button class="danger" onclick="removeStaff(${i})">Remove</button>
-        </div>
-      `).join('') || '<p style="color:var(--muted); font-size:0.85rem;">No staff added.</p>';
-
-      const today = new Date().toLocaleDateString('en-IN');
-      const todayEntries = logs.filter(l => l.date === today);
-      document.getElementById('today-logs').innerHTML = todayEntries.map(l => `
-        <div class="list-item">
-          <span><strong>${l.name}</strong> — ${l.type} (${l.distance}m)</span>
-          <span style="color:var(--muted);">${l.time}</span>
-        </div>
-      `).join('') || '<p style="color:var(--muted); font-size:0.85rem;">No scans yet today.</p>';
-
-      document.getElementById('all-logs').innerHTML = logs.slice(0, 50).map(l => `
-        <div class="list-item">
-          <span><strong>${l.name}</strong> — ${l.type} (${l.distance}m)</span>
-          <span style="color:var(--muted); font-size:0.8rem;">${l.date} ${l.time}</span>
-        </div>
-      `).join('') || '<p style="color:var(--muted); font-size:0.85rem;">No attendance logs recorded.</p>';
+      const logs = loadJson(STORAGE_KEYS.logs, []);
+      document.getElementById('logBody').innerHTML = logs
+        .slice()
+        .reverse()
+        .map(r => <tr><td>${r.date}</td><td>${r.time}</td><td>${r.name}</td><td>${r.type}</td><td>${r.distance}m</td></tr>)
+        .join('');
     }
 
     function switchTab(tab) {
-      stopScanner();
-      document.querySelectorAll('.tab-btn').forEach((b, i) => {
-        b.classList.toggle('active', (tab === 'scan' && i === 0) || (tab === 'admin' && i === 1));
-      });
-      document.getElementById('view-scan').classList.toggle('hidden', tab !== 'scan');
-      document.getElementById('view-admin').classList.toggle('hidden', tab !== 'admin');
+      const isScan = tab === 'scan';
+      document.getElementById('tabScan').classList.toggle('active', isScan);
+      document.getElementById('tabAdmin').classList.toggle('active', !isScan);
+      document.getElementById('scanView').classList.toggle('hidden', !isScan);
+      document.getElementById('adminView').classList.toggle('hidden', isScan);
+      if (!isScan) stopScan();
     }
 
     function unlockAdmin() {
-      const pin = document.getElementById('pin-input').value;
-      if (pin === ADMIN_PIN) {
-        document.getElementById('admin-lock').classList.add('hidden');
-        document.getElementById('admin-panel').classList.remove('hidden');
+      if (document.getElementById('pinInput').value === ADMIN_PIN) {
+        document.getElementById('pinGate').classList.add('hidden');
+        document.getElementById('adminPanel').classList.remove('hidden');
+        render();
       } else {
-        showStatus('pin-status', 'Incorrect PIN.', false);
+        alert('Invalid PIN');
       }
     }
 
-    function setShopGPS() {
-      if (!navigator.geolocation) {
-        showStatus('gps-status', 'GPS not supported on this device.', false);
-        return;
+    async function saveShopLocation() {
+      try {
+        const pos = await getPosition();
+        saveJson(STORAGE_KEYS.shop, {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude
+        });
+        render();
+        alert('Shop GPS saved on this device.');
+      } catch (err) {
+        alert(GPS error: ${err.message});
       }
-      navigator.geolocation.getCurrentPosition(
-        pos => {
-          settings.lat = pos.coords.latitude;
-          settings.lon = pos.coords.longitude;
-          saveData();
-          render();
-          showStatus('gps-status', 'Shop GPS saved successfully.', true);
-        },
-        () => showStatus('gps-status', 'Location permission denied. Allow GPS in browser settings.', false),
-        { enableHighAccuracy: true, timeout: 10000 }
-      );
     }
 
     function addStaff() {
-      const name = document.getElementById('new-staff-name').value.trim();
+      const input = document.getElementById('newStaffInput');
+      const name = input.value.trim();
       if (!name) return;
-      staff.push(name);
-      document.getElementById('new-staff-name').value = '';
-      saveData();
+      const staff = getStaff();
+      if (!staff.includes(name)) {
+        staff.push(name);
+        saveJson(STORAGE_KEYS.staff, staff);
+      }
+      input.value = '';
       render();
     }
 
-    function removeStaff(index) {
-      staff.splice(index, 1);
-      saveData();
-      render();
-    }
-
-    function printQRSheet() {
-      window.print();
-    }
-
-    function exportCSV() {
-      const rows = [['Date', 'Time', 'Name', 'Type', 'Distance(m)'], ...logs.map(l => [l.date, l.time, l.name, l.type, l.distance])];
-      const csv = rows.map(r => r.join(',')).join('\n');
-      const blob = new Blob([csv], { type: 'text/csv' });
+    function exportCsv() {
+      const logs = loadJson(STORAGE_KEYS.logs, []);
+      const rows = [['Date', 'Time', 'Name', 'Type', 'Distance'], ...logs.map(r => [r.date, r.time, r.name, r.type, r.distance])];
+      const csv = rows.map(r => r.map(v => "${String(v).replaceAll('"', '""')}").join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
+      a.href = url;
       a.download = 'csc-attendance.csv';
       a.click();
+      URL.revokeObjectURL(url);
     }
 
-    function startScanner() {
-      if (!settings.lat) {
-        showStatus('scan-status', 'Admin must set Shop GPS first.', false);
+    async function stopScan() {
+      if (scanner && scanner.isScanning) {
+        try { await scanner.stop(); } catch {}
+      }
+    }
+
+    async function startScan() {
+      isHandlingScan = false;
+      const shop = loadJson(STORAGE_KEYS.shop, null);
+      if (!shop) {
+        showStatus('Shop GPS is not set yet. Open Admin tab and set Shop GPS first.', false);
         return;
       }
-      document.getElementById('start-scan-btn').classList.add('hidden');
-      document.getElementById('stop-scan-btn').classList.remove('hidden');
 
-      html5QrCode = new Html5Qrcode('reader');
-      html5QrCode.start(
-        { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 220, height: 220 } },
-        onScanSuccess,
-        () => {}
-      ).catch(() => {
-        showStatus('scan-status', 'Camera permission denied or unavailable.', false);
-        stopScanner();
-      });
-    }
+      if (!scanner) {
+        scanner = new Html5Qrcode('reader');
+      }
+      await stopScan();
 
-    function stopScanner() {
-      document.getElementById('start-scan-btn').classList.remove('hidden');
-      document.getElementById('stop-scan-btn').classList.add('hidden');
-      if (html5QrCode) {
-        html5QrCode.stop().catch(() => {});
-        html5QrCode = null;
+      try {
+        await scanner.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 220, height: 220 } },
+          onScanSuccess,
+          () => {}
+        );
+      } catch (err) {
+        showStatus(Camera error: ${err.message || err}, false);
       }
     }
 
-    function onScanSuccess(decodedText) {
-      stopScanner();
-      if (decodedText !== QR_TOKEN) {
-        showStatus('scan-status', 'Invalid QR code. Scan the official CSC poster.', false);
+    async function onScanSuccess(decodedText) {
+      if (isHandlingScan) return;
+      isHandlingScan = true;
+      await stopScan();
+
+      if (decodedText.trim() !== QR_PAYLOAD) {
+        showStatus('Invalid QR code for CSC Attendance.', false);
+        isHandlingScan = false;
         return;
       }
-      navigator.geolocation.getCurrentPosition(
-        pos => {
-          const dist = distanceMeters(pos.coords.latitude, pos.coords.longitude, settings.lat, settings.lon);
-          if (dist > MAX_RADIUS_METERS) {
-            showStatus('scan-status', `Too far from shop (${dist}m). Must be within 50m.`, false);
-            return;
-          }
-          const name = document.getElementById('staff-select').value;
-          const type = document.getElementById('scan-type').value;
-          const now = new Date();
-          logs.unshift({
-            name,
-            type,
-            distance: dist,
-            date: now.toLocaleDateString('en-IN'),
-            time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
-          });
-          saveData();
-          render();
-          showStatus('scan-status', `${name} marked ${type} (${dist}m from shop).`, true);
-        },
-        () => showStatus('scan-status', 'Location check failed. Allow GPS and try again.', false),
-        { enableHighAccuracy: true, timeout: 10000 }
-      );
+
+      const shop = loadJson(STORAGE_KEYS.shop, null);
+      if (!shop) {
+        showStatus('Shop GPS is not set.', false);
+        isHandlingScan = false;
+        return;
+      }
+
+      try {
+        const pos = await getPosition();
+        const dist = distanceMeters(shop.lat, shop.lng, pos.coords.latitude, pos.coords.longitude);
+        if (dist > MAX_RADIUS_METERS) {
+          showStatus(Too far from shop (${dist}m > ${MAX_RADIUS_METERS}m)., false);
+          isHandlingScan = false;
+          return;
+        }
+
+        const now = new Date();
+        const name = document.getElementById('staffSelect').value;
+        const type = document.getElementById('typeSelect').value;
+        const entry = {
+          date: now.toLocaleDateString('en-IN'),
+          time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+          name,
+          type,
+          distance: dist
+        };
+
+        const logs = loadJson(STORAGE_KEYS.logs, []);
+        logs.push(entry);
+        saveJson(STORAGE_KEYS.logs, logs);
+        render();
+
+        if (SHEET_URL && !SHEET_URL.includes('https://script.google.com/macros/s/AKfycbw8yOFNSq70glArU25aplnvOpJZ3i26qGXuQ2VIOIMfFjPuyF3js0kov9UtCJgwAjw/exec')) {
+          fetch(SHEET_URL, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(entry)
+          }).catch(() => {});
+        }
+
+        showStatus(Recorded ${type} for ${name} (${dist}m)., true);
+      } catch (err) {
+        showStatus(Location error: ${err.message}, false);
+      } finally {
+        isHandlingScan = false;
+      }
     }
 
     render();
