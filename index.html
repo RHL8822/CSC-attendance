@@ -13,7 +13,6 @@
       --muted: #cbd5e1;
       --green: #16a34a;
       --red: #dc2626;
-      --accent: #3b82f6;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
     body { background: var(--navy); color: var(--white); min-height: 100vh; padding: 16px; }
@@ -57,7 +56,6 @@
       <button class="tab-btn" onclick="switchTab('admin')">Admin</button>
     </div>
 
-    <!-- STAFF SCAN VIEW -->
     <div id="view-scan">
       <div class="card">
         <label for="staff-select">Select Staff Member</label>
@@ -81,7 +79,6 @@
       </div>
     </div>
 
-    <!-- ADMIN VIEW -->
     <div id="view-admin" class="hidden">
       <div id="admin-lock" class="card">
         <label for="pin-input">Enter Admin PIN</label>
@@ -115,7 +112,6 @@
     </div>
   </div>
 
-  <!-- PRINTABLE A4 QR POSTER -->
   <div id="print-sheet">
     <h1 style="font-size:28px; margin-bottom:10px;">COMMON SERVICE CENTRE</h1>
     <p style="font-size:18px; margin-bottom:30px;">Scan this QR code to mark Staff Attendance</p>
