@@ -49,8 +49,8 @@
   <div class="app">
     <h1>CSC ATTENDANCE</h1>
     <div class="tabs">
-      <button id="tabScan" class="active" onclick="switchTab('scan')">Staff Scan</button>
-      <button id="tabAdmin" onclick="switchTab('admin')">Admin</button>
+      <button type="button" id="tabScan" class="active" onclick="switchTab('scan')">Staff Scan</button>
+      <button type="button" id="tabAdmin" onclick="switchTab('admin')">Admin</button>
     </div>
 
     <div id="scanView" class="card">
@@ -63,7 +63,8 @@
         <option value="CHECK OUT">CHECK OUT</option>
       </select>
 
-      <button class="action" onclick="startScan()">Start QR Camera Scan</button>
+      <button type="button" class="action" onclick="startScan()">Start QR Camera Scan</button>
+      <button type="button" id="stopScanBtn" class="action secondary hidden" onclick="stopScan()">Stop Camera</button>
       <div id="reader"></div>
       <div id="statusBox" class="status"></div>
       <div id="gpsMeta" class="meta">Shop GPS: Not set</div>
@@ -72,21 +73,21 @@
     <div id="adminView" class="card hidden">
       <div id="pinGate">
         <label for="pinInput">Admin PIN</label>
-        <input id="pinInput" type="password" inputmode="numeric" placeholder="Enter PIN" />
-        <button class="action" onclick="unlockAdmin()">Unlock Admin</button>
+        <input id="pinInput" type="password" inputmode="numeric" placeholder="Enter PIN (1234)" />
+        <button type="button" class="action" onclick="unlockAdmin()">Unlock Admin</button>
       </div>
 
       <div id="adminPanel" class="hidden">
-        <button class="action" onclick="saveShopLocation()">Set Shop GPS Here</button>
+        <button type="button" class="action" onclick="saveShopLocation()">Set Shop GPS Here</button>
         <div id="adminGpsInfo" class="meta"></div>
 
         <label for="newStaffInput">Add Staff Name</label>
         <div class="row">
           <input id="newStaffInput" type="text" placeholder="Staff name" />
-          <button class="action secondary" style="width:auto;margin-top:0" onclick="addStaff()">Add</button>
+          <button type="button" class="action secondary" style="width:auto;margin-top:0" onclick="addStaff()">Add</button>
         </div>
 
-        <button class="action secondary" onclick="exportCsv()">Export Local CSV</button>
+        <button type="button" class="action secondary" onclick="exportCsv()">Export Local CSV</button>
 
         <table>
           <thead>
@@ -115,8 +116,9 @@
 
     function loadJson(key, fallback) {
       try {
-        return JSON.parse(localStorage.getItem(key)) ?? fallback;
-      } catch {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
         return fallback;
       }
     }
@@ -135,22 +137,28 @@
 
     function distanceMeters(lat1, lon1, lat2, lon2) {
       const R = 6371000;
-      const toRad = d => (d * Math.PI) / 180;
+      const toRad = function(d) { return (d * Math.PI) / 180; };
       const dLat = toRad(lat2 - lat1);
       const dLon = toRad(lon2 - lon1);
       const a =
-        Math.sin(dLat / 2) ** 2 +
-        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
       return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
     }
 
     function getPosition() {
-      return new Promise((resolve, reject) => {
+      return new Promise(function(resolve, reject) {
         if (!navigator.geolocation) {
           reject(new Error('Geolocation is not supported on this device.'));
           return;
         }
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
+        navigator.geolocation.getCurrentPosition(resolve, function(err) {
+          if (err.code === 1) reject(new Error('Location permission denied.'));
+          else if (err.code === 2) reject(new Error('GPS signal unavailable.'));
+          else if (err.code === 3) reject(new Error('GPS request timed out.'));
+          else reject(new Error(err.message || 'Unable to get location.'));
+        }, {
           enableHighAccuracy: true,
           timeout: 12000,
           maximumAge: 0
@@ -158,18 +166,19 @@
       });
     }
 
-    function showStatus(msg, ok = true) {
+    function showStatus(msg, ok) {
+      if (ok === undefined) ok = true;
       const box = document.getElementById('statusBox');
       box.textContent = msg;
-      box.className = `status ${ok ? 'ok' : 'err'}`;
+      box.className = 'status ' + (ok ? 'ok' : 'err');
     }
 
     function escapeHtml(str) {
       return String(str)
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;');
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
     }
 
     function render() {
@@ -177,13 +186,15 @@
       const select = document.getElementById('staffSelect');
       const current = select.value;
       select.innerHTML = staff
-        .map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`)
+        .map(function(name) {
+          return '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + '</option>';
+        })
         .join('');
-      if (current && staff.includes(current)) select.value = current;
+      if (current && staff.indexOf(current) !== -1) select.value = current;
 
       const shop = loadJson(STORAGE_KEYS.shop, null);
       const gpsText = shop
-        ? `Shop GPS: ${shop.lat.toFixed(5)}, ${shop.lng.toFixed(5)} (${MAX_RADIUS_METERS}m)`
+        ? 'Shop GPS: ' + shop.lat.toFixed(5) + ', ' + shop.lng.toFixed(5) + ' (' + MAX_RADIUS_METERS + 'm)'
         : 'Shop GPS: Not set';
       document.getElementById('gpsMeta').textContent = gpsText;
       document.getElementById('adminGpsInfo').textContent = gpsText;
@@ -192,7 +203,9 @@
       document.getElementById('logBody').innerHTML = logs
         .slice()
         .reverse()
-        .map(r => `<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.time)}</td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.type)}</td><td>${escapeHtml(r.distance)}m</td></tr>`)
+        .map(function(r) {
+          return '<tr><td>' + escapeHtml(r.date) + '</td><td>' + escapeHtml(r.time) + '</td><td>' + escapeHtml(r.name) + '</td><td>' + escapeHtml(r.type) + '</td><td>' + escapeHtml(r.distance) + 'm</td></tr>';
+        })
         .join('');
     }
 
@@ -206,7 +219,8 @@
     }
 
     function unlockAdmin() {
-      if (document.getElementById('pinInput').value === ADMIN_PIN) {
+      const pin = document.getElementById('pinInput').value.trim();
+      if (pin === ADMIN_PIN) {
         document.getElementById('pinGate').classList.add('hidden');
         document.getElementById('adminPanel').classList.remove('hidden');
         render();
@@ -225,7 +239,7 @@
         render();
         alert('Shop GPS saved on this device.');
       } catch (err) {
-        alert(`GPS error: ${err.message}`);
+        alert('GPS error: ' + err.message);
       }
     }
 
@@ -234,7 +248,7 @@
       const name = input.value.trim();
       if (!name) return;
       const staff = getStaff();
-      if (!staff.includes(name)) {
+      if (staff.indexOf(name) === -1) {
         staff.push(name);
         saveJson(STORAGE_KEYS.staff, staff);
       }
@@ -245,32 +259,4 @@
     function exportCsv() {
       const logs = loadJson(STORAGE_KEYS.logs, []);
       const rows = [
-        ['Date', 'Time', 'Name', 'Type', 'Distance'],
-        ...logs.map(r => [r.date, r.time, r.name, r.type, r.distance])
-      ];
-      const csv = rows
-        .map(r => r.map(v => `"${String(v).replaceAll('"', '""')}"`).join(','))
-        .join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'csc-attendance.csv';
-      a.click();
-      URL.revokeObjectURL(url);
-    }
-
-    async function stopScan() {
-      if (scanner && scanner.isScanning) {
-        try { await scanner.stop(); } catch {}
-      }
-    }
-
-    async function startScan() {
-      isHandlingScan = false;
-      const shop = loadJson(STORAGE_KEYS.shop, null);
-      if (!shop) {
-        showStatus('Shop GPS is not set yet. Open Admin tab and set Shop GPS first.', false);
-        return;
-      }
-
+        ['Date', 'Time', 'Name', 'Type', 'Distance']
