@@ -1,1395 +1,319 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import {
-  MapPin,
-  QrCode,
-  ShieldCheck,
-  ShieldAlert,
-  Clock,
-  Users,
-  Printer,
-  Download,
-  Lock,
-  Unlock,
-  Plus,
-  Trash2,
-  CheckCircle2,
-  AlertCircle,
-  Camera,
-  RefreshCw,
-  LogIn,
-  LogOut,
-  Settings,
-  FileText,
-  Navigation,
-  X
-} from 'lucide-react';
-
-// ==========================================
-// UTILITY: Haversine Distance (in meters)
-// ==========================================
-function calculateDistanceMeters(lat1, lon1, lat2, lon2) {
-  if (
-    lat1 === null || lon1 === null || lat2 === null || lon2 === null ||
-    isNaN(lat1) || isNaN(lon1) || isNaN(lat2) || isNaN(lon2)
-  ) {
-    return null;
-  }
-  const R = 6371e3; // Earth radius in meters
-  const toRad = (deg) => (deg * Math.PI) / 180;
-  const φ1 = toRad(lat1);
-  const φ2 = toRad(lat2);
-  const Δφ = toRad(lat2 - lat1);
-  const Δλ = toRad(lon2 - lon1);
-
-  const a =
-    Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
-    Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-
-  return Math.round(R * c);
-}
-
-// Format date as YYYY-MM-DD in local time
-function getTodayKey() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-// Format time HH:MM AM/PM
-function formatTime(isoString) {
-  if (!isoString) return '—';
-  const date = new Date(isoString);
-  return date.toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true
-  });
-}
-
-// Calculate hours between two ISO timestamps
-function calculateHours(inIso, outIso) {
-  if (!inIso || !outIso) return null;
-  const diffMs = new Date(outIso) - new Date(inIso);
-  if (diffMs <= 0) return 0;
-  return Number((diffMs / (1000 * 60 * 60)).toFixed(2));
-}
-
-// Check if check-in time is late compared to openingTime ("HH:MM")
-function isCheckInLate(inIso, openingTimeStr) {
-  if (!inIso || !openingTimeStr) return false;
-  const checkInDate = new Date(inIso);
-  const [openH, openM] = openingTimeStr.split(':').map(Number);
-  const openDate = new Date(checkInDate);
-  openDate.setHours(openH, openM, 0, 0);
-  // Grace period of 0 minutes strictly after opening time
-  return checkInDate.getTime() > openDate.getTime();
-}
-
-// Generate deterministic shop QR token
-function generateToken() {
-  return 'CSC-ATT-' + Math.random().toString(36).substring(2, 10).toUpperCase();
-}
-
-// Safe QR Image URL generator (clean, crisp SVG/PNG via api.qrserver.com with fallback)
-function getQrCodeImageUrl(data, size = 320) {
-  return `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&color=0a1f44&bgcolor=ffffff&margin=12&data=${encodeURIComponent(data)}`;
-}
-
-// ==========================================
-// DEFAULT INITIAL STATE
-// ==========================================
-const DEFAULT_SETTINGS = {
-  shopName: 'Common Service Centre (CSC)',
-  openingTime: '09:00',
-  closingTime: '18:00',
-  allowedRadius: 50,
-  // Default coordinates (Kerala, India) - Admin should click "Set Current Location as Shop GPS"
-  shopLat: 10.850516,
-  shopLng: 76.27108,
-  adminPin: '1234',
-  qrToken: 'CSC-ATT-VERIFIED-2026'
-};
-
-const DEFAULT_STAFF = [
-  {
-    id: 'staff-1',
-    name: 'Rahul Nair',
-    role: 'CSC Operator',
-    note: 'Full-time'
-  }
-];
-
-const DEFAULT_LOGS = [];
-
-// ==========================================
-// MAIN COMPONENT
-// ==========================================
-export default function App() {
-  // Active tab: 'checkin' | 'admin' | 'print'
-  const [activeTab, setActiveTab] = useState('checkin');
-
-  // Persistent State (in-memory + safe try/catch persistence)
-  const [settings, setSettings] = useState(() => {
-    try {
-      const saved = window.localStorage.getItem('csc_att_settings_v1');
-      return saved ? { ...DEFAULT_SETTINGS, ...JSON.parse(saved) } : DEFAULT_SETTINGS;
-    } catch {
-      return DEFAULT_SETTINGS;
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CSC Attendance</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    :root {
+      --navy: #0a192f;
+      --navy-light: #172a45;
+      --white: #ffffff;
+      --muted: #cbd5e1;
+      --green: #16a34a;
+      --red: #dc2626;
+      --accent: #3b82f6;
     }
-  });
-
-  const [staffList, setStaffList] = useState(() => {
-    try {
-      const saved = window.localStorage.getItem('csc_att_staff_v1');
-      return saved ? JSON.parse(saved) : DEFAULT_STAFF;
-    } catch {
-      return DEFAULT_STAFF;
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--navy); color: var(--white); min-height: 100vh; padding: 16px; }
+    .container { max-width: 520px; margin: 0 auto; }
+    header { text-align: center; padding: 16px 0 20px; }
+    header h1 { font-size: 1.5rem; letter-spacing: 0.5px; }
+    header p { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+    .tab-btn { flex: 1; padding: 12px; border: 1px solid #334155; background: var(--navy-light); color: var(--white); border-radius: 8px; font-weight: 600; cursor: pointer; }
+    .tab-btn.active { background: var(--white); color: var(--navy); }
+    .card { background: var(--navy-light); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+    input, select { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #475569; background: var(--navy); color: var(--white); margin-bottom: 12px; font-size: 1rem; }
+    button.primary { width: 100%; padding: 14px; border: none; border-radius: 8px; background: var(--white); color: var(--navy); font-weight: 700; font-size: 1rem; cursor: pointer; }
+    button.secondary { width: 100%; padding: 10px; border: 1px solid #64748b; border-radius: 8px; background: transparent; color: var(--white); font-weight: 600; cursor: pointer; margin-top: 8px; }
+    button.danger { padding: 6px 10px; border: none; border-radius: 6px; background: var(--red); color: var(--white); font-size: 0.8rem; cursor: pointer; }
+    .status { padding: 12px; border-radius: 8px; margin-top: 12px; font-weight: 600; font-size: 0.95rem; text-align: center; display: none; }
+    .status.ok { display: block; background: rgba(22, 163, 74, 0.2); border: 1px solid var(--green); color: #86efac; }
+    .status.err { display: block; background: rgba(220, 38, 38, 0.2); border: 1px solid var(--red); color: #fca5a5; }
+    #reader { width: 100%; border-radius: 8px; overflow: hidden; margin-top: 12px; }
+    .list-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #334155; font-size: 0.9rem; }
+    .list-item:last-child { border-bottom: none; }
+    .hidden { display: none; }
+    #print-sheet { display: none; text-align: center; color: #000; background: #fff; padding: 40px; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .no-print { display: none !important; }
+      #print-sheet { display: block !important; }
     }
-  });
+  </style>
+</head>
+<body>
+  <div class="container no-print">
+    <header>
+      <h1>CSC ATTENDANCE</h1>
+      <p id="shop-gps-label">Shop GPS: Not set</p>
+    </header>
 
-  const [logs, setLogs] = useState(() => {
-    try {
-      const saved = window.localStorage.getItem('csc_att_logs_v1');
-      return saved ? JSON.parse(saved) : DEFAULT_LOGS;
-    } catch {
-      return DEFAULT_LOGS;
-    }
-  });
-
-  // Save state changes
-  useEffect(() => {
-    try {
-      window.localStorage.setItem('csc_att_settings_v1', JSON.stringify(settings));
-    } catch {
-      // ignore storage errors
-    }
-  }, [settings]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem('csc_att_staff_v1', JSON.stringify(staffList));
-    } catch {
-      // ignore
-    }
-  }, [staffList]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem('csc_att_logs_v1', JSON.stringify(logs));
-    } catch {
-      // ignore
-    }
-  }, [logs]);
-
-  // Toast Notification state (no alert/confirm)
-  const [toast, setToast] = useState(null);
-  const showToast = (message, type = 'success') => {
-    setToast({ message, type });
-    setTimeout(() => {
-      setToast((prev) => (prev?.message === message ? null : prev));
-    }, 4000);
-  };
-
-  // Staff Check-In View State
-  const [selectedStaffId, setSelectedStaffId] = useState(() => staffList[0]?.id || '');
-  const [gpsStatus, setGpsStatus] = useState('idle'); // 'idle' | 'loading' | 'success' | 'error'
-  const [gpsError, setGpsError] = useState('');
-  const [userCoords, setUserCoords] = useState(null); // { lat, lng, accuracy }
-  const [qrScanned, setQrScanned] = useState(false);
-  const [scannedToken, setScannedToken] = useState('');
-  const [cameraActive, setCameraActive] = useState(false);
-  const [cameraError, setCameraError] = useState('');
-  const videoRef = useRef(null);
-  const streamRef = useRef(null);
-  const scanIntervalRef = useRef(null);
-
-  // Admin Auth State
-  const [isAdminUnlocked, setIsAdminUnlocked] = useState(false);
-  const [pinInput, setPinInput] = useState('');
-  const [pinError, setPinError] = useState('');
-
-  // Admin Forms State
-  const [newStaffName, setNewStaffName] = useState('');
-  const [newStaffRole, setNewStaffRole] = useState('CSC Operator');
-  const [newStaffNote, setNewStaffNote] = useState('');
-  const [newPinInput, setNewPinInput] = useState('');
-  const [isCapturingShopGps, setIsCapturingShopGps] = useState(false);
-
-  // Keep selectedStaffId valid if staff list changes
-  useEffect(() => {
-    if (staffList.length > 0 && !staffList.some((s) => s.id === selectedStaffId)) {
-      setSelectedStaffId(staffList[0].id);
-    }
-  }, [staffList, selectedStaffId]);
-
-  // Cleanup camera stream when leaving tab or unmounting
-  const stopCamera = () => {
-    if (scanIntervalRef.current) {
-      clearInterval(scanIntervalRef.current);
-      scanIntervalRef.current = null;
-    }
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
-    setCameraActive(false);
-  };
-
-  useEffect(() => {
-    if (activeTab !== 'checkin') {
-      stopCamera();
-    }
-    return () => stopCamera();
-  }, [activeTab]);
-
-  // Compute live distance from shop
-  const distanceMeters = useMemo(() => {
-    if (!userCoords) return null;
-    return calculateDistanceMeters(
-      userCoords.lat,
-      userCoords.lng,
-      Number(settings.shopLat),
-      Number(settings.shopLng)
-    );
-  }, [userCoords, settings.shopLat, settings.shopLng]);
-
-  const isInsideGeofence =
-    distanceMeters !== null && distanceMeters <= Number(settings.allowedRadius);
-
-  // Request Browser GPS Location
-  const verifyGpsLocation = () => {
-    if (!navigator.geolocation) {
-      setGpsStatus('error');
-      setGpsError('GPS Geolocation is not supported by your browser.');
-      return;
-    }
-    setGpsStatus('loading');
-    setGpsError('');
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setUserCoords({
-          lat: position.coords.latitude,
-          lng: position.coords.longitude,
-          accuracy: Math.round(position.coords.accuracy)
-        });
-        setGpsStatus('success');
-      },
-      (err) => {
-        setGpsStatus('error');
-        switch (err.code) {
-          case err.PERMISSION_DENIED:
-            setGpsError('Location permission denied. Please enable GPS in browser settings.');
-            break;
-          case err.POSITION_UNAVAILABLE:
-            setGpsError('Location signal unavailable. Move near a window or turn on GPS.');
-            break;
-          case err.TIMEOUT:
-            setGpsError('Location request timed out. Please try again.');
-            break;
-          default:
-            setGpsError('Unable to retrieve GPS location.');
-        }
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 12000,
-        maximumAge: 0
-      }
-    );
-  };
-
-  // Start Live Camera for QR Scanning
-  const startCameraScanner = async () => {
-    setCameraError('');
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment' }
-      });
-      streamRef.current = stream;
-      setCameraActive(true);
-
-      setTimeout(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          videoRef.current.play().catch(() => {});
-        }
-      }, 100);
-
-      // Use native BarcodeDetector if available in Chrome/Android
-      if ('BarcodeDetector' in window) {
-        const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
-        scanIntervalRef.current = setInterval(async () => {
-          if (videoRef.current && videoRef.current.readyState >= 2) {
-            try {
-              const barcodes = await detector.detect(videoRef.current);
-              if (barcodes.length > 0) {
-                const rawValue = barcodes[0].rawValue;
-                if (rawValue === settings.qrToken) {
-                  setQrScanned(true);
-                  setScannedToken(rawValue);
-                  stopCamera();
-                  showToast('Shop QR Code Verified Successfully!', 'success');
-                  if (gpsStatus !== 'success') {
-                    verifyGpsLocation();
-                  }
-                } else {
-                  setCameraError('Invalid QR code scanned. Please scan the official shop poster.');
-                }
-              }
-            } catch {
-              // ignore frame detection errors
-            }
-          }
-        }, 500);
-      }
-    } catch {
-      setCameraError(
-        'Camera access unavailable or denied. Use the "Simulate / Verify QR" button below to test on desktop.'
-      );
-      setCameraActive(false);
-    }
-  };
-
-  // Fallback Manual / Test QR Verify
-  const handleManualVerifyQr = () => {
-    setQrScanned(true);
-    setScannedToken(settings.qrToken);
-    stopCamera();
-    showToast('QR Code verified. Checking GPS zone...', 'success');
-    if (gpsStatus !== 'success') {
-      verifyGpsLocation();
-    }
-  };
-
-  // Today's active attendance log for the selected staff member
-  const todayKey = getTodayKey();
-  const activeLogToday = useMemo(() => {
-    return logs.find(
-      (log) => log.staffId === selectedStaffId && log.date === todayKey && !log.checkOutTime
-    );
-  }, [logs, selectedStaffId, todayKey]);
-
-  const completedLogToday = useMemo(() => {
-    return logs.find(
-      (log) => log.staffId === selectedStaffId && log.date === todayKey && Boolean(log.checkOutTime)
-    );
-  }, [logs, selectedStaffId, todayKey]);
-
-  // Handle Check-In / Check-Out Action
-  const handleAttendanceAction = () => {
-    const staff = staffList.find((s) => s.id === selectedStaffId);
-    if (!staff) {
-      showToast('Please select a staff member.', 'error');
-      return;
-    }
-    if (!qrScanned) {
-      showToast('Please scan the shop QR code first.', 'error');
-      return;
-    }
-    if (gpsStatus !== 'success' || !userCoords) {
-      showToast('GPS verification required before marking attendance.', 'error');
-      return;
-    }
-    if (!isInsideGeofence) {
-      showToast(
-        `Anti-Cheat Lock: You are ${distanceMeters}m away. Must be within ${settings.allowedRadius}m of shop.`,
-        'error'
-      );
-      return;
-    }
-
-    const nowIso = new Date().toISOString();
-
-    if (!activeLogToday) {
-      // Perform Check-In
-      const late = isCheckInLate(nowIso, settings.openingTime);
-      const newEntry = {
-        id: 'log-' + Date.now(),
-        date: todayKey,
-        staffId: staff.id,
-        staffName: staff.name,
-        checkInTime: nowIso,
-        checkOutTime: null,
-        totalHours: null,
-        status: late ? 'Late' : 'On Time',
-        checkInLat: userCoords.lat,
-        checkInLng: userCoords.lng,
-        checkInDistance: distanceMeters,
-        checkOutDistance: null,
-        accuracy: userCoords.accuracy
-      };
-      setLogs((prev) => [newEntry, ...prev]);
-      showToast(
-        `${staff.name} checked in at ${formatTime(nowIso)} (${late ? 'Late' : 'On Time'})`,
-        'success'
-      );
-      setQrScanned(false);
-      setScannedToken('');
-    } else {
-      // Perform Check-Out
-      const hours = calculateHours(activeLogToday.checkInTime, nowIso);
-      setLogs((prev) =>
-        prev.map((log) =>
-          log.id === activeLogToday.id
-            ? {
-                ...log,
-                checkOutTime: nowIso,
-                totalHours: hours,
-                checkOutDistance: distanceMeters
-              }
-            : log
-        )
-      );
-      showToast(
-        `${staff.name} checked out at ${formatTime(nowIso)} (${hours} hrs worked)`,
-        'success'
-      );
-      setQrScanned(false);
-      setScannedToken('');
-    }
-  };
-
-  // Admin: Unlock Dashboard
-  const handleAdminUnlock = (e) => {
-    e.preventDefault();
-    if (pinInput === settings.adminPin) {
-      setIsAdminUnlocked(true);
-      setPinInput('');
-      setPinError('');
-    } else {
-      setPinError('Incorrect PIN. Default PIN is 1234.');
-    }
-  };
-
-  // Admin: Capture Current Browser GPS as Shop Location
-  const handleCaptureShopGps = () => {
-    if (!navigator.geolocation) {
-      showToast('Geolocation not supported in this browser.', 'error');
-      return;
-    }
-    setIsCapturingShopGps(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setSettings((prev) => ({
-          ...prev,
-          shopLat: Number(pos.coords.latitude.toFixed(6)),
-          shopLng: Number(pos.coords.longitude.toFixed(6))
-        }));
-        setIsCapturingShopGps(false);
-        showToast('Shop GPS coordinates updated to your current location!', 'success');
-      },
-      () => {
-        setIsCapturingShopGps(false);
-        showToast('Could not fetch GPS. Please allow location access.', 'error');
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
-  };
-
-  // Admin: Add Staff Member
-  const handleAddStaff = (e) => {
-    e.preventDefault();
-    if (!newStaffName.trim()) return;
-    const newStaff = {
-      id: 'staff-' + Date.now(),
-      name: newStaffName.trim(),
-      role: newStaffRole.trim() || 'CSC Operator',
-      note: newStaffNote.trim()
-    };
-    setStaffList((prev) => [...prev, newStaff]);
-    setNewStaffName('');
-    setNewStaffNote('');
-    showToast(`Added staff member: ${newStaff.name}`, 'success');
-  };
-
-  // Admin: Remove Staff Member
-  const handleRemoveStaff = (id) => {
-    if (staffList.length <= 1) {
-      showToast('At least one staff member must remain.', 'error');
-      return;
-    }
-    setStaffList((prev) => prev.filter((s) => s.id !== id));
-    showToast('Staff member removed.', 'success');
-  };
-
-  // Admin: Update PIN
-  const handleUpdatePin = (e) => {
-    e.preventDefault();
-    if (!/^\d{4,6}$/.test(newPinInput)) {
-      showToast('PIN must be 4 to 6 digits.', 'error');
-      return;
-    }
-    setSettings((prev) => ({ ...prev, adminPin: newPinInput }));
-    setNewPinInput('');
-    showToast('Admin PIN updated successfully!', 'success');
-  };
-
-  // Admin: Regenerate Shop QR Token
-  const handleRegenerateQr = () => {
-    setSettings((prev) => ({ ...prev, qrToken: generateToken() }));
-    showToast('New QR token generated. Please reprint the A4 sheet.', 'success');
-  };
-
-  // Admin: Export CSV
-  const handleExportCsv = () => {
-    const headers = [
-      'Date',
-      'Staff Name',
-      'Check-In Time',
-      'Check-Out Time',
-      'Total Hours',
-      'Status',
-      'Check-In GPS Distance (m)',
-      'Check-Out GPS Distance (m)'
-    ];
-    const rows = logs.map((l) => [
-      l.date,
-      `"${l.staffName}"`,
-      formatTime(l.checkInTime),
-      formatTime(l.checkOutTime),
-      l.totalHours ?? 'Working',
-      l.status,
-      l.checkInDistance ?? '',
-      l.checkOutDistance ?? ''
-    ]);
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `CSC_Attendance_${getTodayKey()}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    showToast('Attendance CSV exported!', 'success');
-  };
-
-  // Summary KPIs
-  const currentMonthPrefix = todayKey.slice(0, 7); // YYYY-MM
-  const presentTodayCount = logs.filter((l) => l.date === todayKey).length;
-  const lateTodayCount = logs.filter((l) => l.date === todayKey && l.status === 'Late').length;
-  const totalHoursThisMonth = logs
-    .filter((l) => l.date.startsWith(currentMonthPrefix) && l.totalHours)
-    .reduce((acc, l) => acc + Number(l.totalHours), 0)
-    .toFixed(1);
-
-  return (
-    <div className="min-h-screen bg-slate-100 text-slate-900 font-sans">
-      {/* Print-only styling to isolate the A4 QR sheet cleanly */}
-      <style>{`
-        @media print {
-          @page {
-            size: A4 portrait;
-            margin: 0;
-          }
-          body {
-            background: #ffffff !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-          .no-print {
-            display: none !important;
-          }
-          .print-a4-container {
-            width: 210mm !important;
-            height: 297mm !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            box-shadow: none !important;
-            border: none !important;
-            border-radius: 0 !important;
-          }
-        }
-      `}</style>
-
-      {/* Top Navigation Bar (Hidden during Print) */}
-      <header className="no-print bg-[#0a1f44] text-white shadow-lg sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-[#0f2942] border border-white/20 flex items-center justify-center shrink-0">
-              <QrCode className="w-6 h-6 text-white" />
-            </div>
-            <div>
-              <h1 className="text-lg font-bold tracking-tight leading-tight">
-                {settings.shopName}
-              </h1>
-              <p className="text-xs text-blue-200 flex items-center gap-1.5">
-                <MapPin className="w-3 h-3" />
-                GPS Geofenced Staff Attendance ({settings.allowedRadius}m Lock)
-              </p>
-            </div>
-          </div>
-
-          <nav className="flex bg-[#0f2942] p-1 rounded-lg border border-white/10">
-            <button
-              onClick={() => setActiveTab('checkin')}
-              className={`flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
-                activeTab === 'checkin'
-                  ? 'bg-white text-[#0a1f44] shadow-sm'
-                  : 'text-blue-100 hover:text-white'
-              }`}
-            >
-              <Camera className="w-4 h-4" />
-              Staff Check-In
-            </button>
-            <button
-              onClick={() => setActiveTab('admin')}
-              className={`flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
-                activeTab === 'admin'
-                  ? 'bg-white text-[#0a1f44] shadow-sm'
-                  : 'text-blue-100 hover:text-white'
-              }`}
-            >
-              <Settings className="w-4 h-4" />
-              Admin
-            </button>
-            <button
-              onClick={() => setActiveTab('print')}
-              className={`flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
-                activeTab === 'print'
-                  ? 'bg-white text-[#0a1f44] shadow-sm'
-                  : 'text-blue-100 hover:text-white'
-              }`}
-            >
-              <Printer className="w-4 h-4" />
-              A4 QR Sheet
-            </button>
-          </nav>
-        </div>
-      </header>
-
-      {/* Toast Notification */}
-      {toast && (
-        <div className="no-print fixed bottom-5 right-5 z-50 max-w-sm animate-bounce-once">
-          <div
-            className={`flex items-center gap-2.5 px-4 py-3 rounded-lg shadow-xl text-white text-sm font-medium ${
-              toast.type === 'error' ? 'bg-red-600' : 'bg-emerald-600'
-            }`}
-          >
-            {toast.type === 'error' ? (
-              <AlertCircle className="w-5 h-5 shrink-0" />
-            ) : (
-              <CheckCircle2 className="w-5 h-5 shrink-0" />
-            )}
-            <span>{toast.message}</span>
-            <button
-              onClick={() => setToast(null)}
-              className="ml-2 text-white/80 hover:text-white cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Main Content Area */}
-      <main className="max-w-6xl mx-auto px-4 py-6">
-        {/* ============================================================
-            TAB 1: STAFF CHECK-IN (MOBILE-FRIENDLY SCANNER & GPS LOCK)
-        ============================================================ */}
-        {activeTab === 'checkin' && (
-          <div className="max-w-xl mx-auto space-y-5">
-            {/* Staff Selector Card */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-              <div className="flex items-center justify-between mb-3">
-                <label className="text-sm font-bold text-[#0a1f44] flex items-center gap-2">
-                  <Users className="w-4 h-4" />
-                  1. Select Staff Name
-                </label>
-                <span className="text-xs font-medium text-slate-500">
-                  Shop Hours: {settings.openingTime} – {settings.closingTime}
-                </span>
-              </div>
-
-              <select
-                value={selectedStaffId}
-                onChange={(e) => setSelectedStaffId(e.target.value)}
-                className="w-full px-4 py-3 rounded-lg border border-slate-300 bg-slate-50 text-[#0a1f44] font-semibold focus:outline-none focus:ring-2 focus:ring-[#0a1f44]"
-              >
-                {staffList.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} — {s.role}
-                  </option>
-                ))}
-              </select>
-
-              {/* Current Day Status Banner */}
-              <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Today&apos;s Status
-                </span>
-                {activeLogToday ? (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
-                    <Clock className="w-3.5 h-3.5" />
-                    Clocked In at {formatTime(activeLogToday.checkInTime)}
-                  </span>
-                ) : completedLogToday ? (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    Shift Completed ({completedLogToday.totalHours} hrs)
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700">
-                    Not Checked In Yet
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Step 2: QR Code Scanner Card */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="text-sm font-bold text-[#0a1f44] flex items-center gap-2">
-                  <QrCode className="w-4 h-4" />
-                  2. Scan Shop QR Code
-                </h2>
-                {qrScanned && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    QR Verified
-                  </span>
-                )}
-              </div>
-
-              {!qrScanned ? (
-                <div className="space-y-3">
-                  {cameraActive ? (
-                    <div className="relative rounded-lg overflow-hidden bg-black aspect-video flex items-center justify-center">
-                      <video
-                        ref={videoRef}
-                        className="w-full h-full object-cover"
-                        playsInline
-                        muted
-                      />
-                      <div className="absolute inset-0 border-2 border-emerald-400/70 m-8 rounded-lg pointer-events-none" />
-                      <button
-                        onClick={stopCamera}
-                        className="absolute top-2 right-2 bg-white/90 text-[#0a1f44] p-1.5 rounded-full shadow cursor-pointer"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="border-2 border-dashed border-slate-300 rounded-xl p-6 text-center bg-slate-50">
-                      <QrCode className="w-12 h-12 text-[#0a1f44] mx-auto mb-2 opacity-80" />
-                      <p className="text-xs text-slate-600 mb-4">
-                        Point your phone camera at the A4 QR code poster on the shop wall.
-                      </p>
-                      <div className="flex flex-col sm:flex-row gap-2 justify-center">
-                        <button
-                          onClick={startCameraScanner}
-                          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#0a1f44] text-white text-sm font-semibold hover:bg-[#0f2942] transition cursor-pointer"
-                        >
-                          <Camera className="w-4 h-4" />
-                          Open Camera Scanner
-                        </button>
-                        <button
-                          onClick={handleManualVerifyQr}
-                          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-white border border-slate-300 text-[#0a1f44] text-sm font-semibold hover:bg-slate-100 transition cursor-pointer"
-                        >
-                          <ShieldCheck className="w-4 h-4" />
-                          Verify QR (Desktop Test)
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                  {cameraError && (
-                    <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg p-2.5">
-                      {cameraError}
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-lg p-3.5">
-                  <div className="flex items-center gap-2.5">
-                    <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                    <div>
-                      <p className="text-sm font-bold text-emerald-900">
-                        Official Shop QR Scanned
-                      </p>
-                      <p className="text-xs text-emerald-700 font-mono">{scannedToken}</p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => {
-                      setQrScanned(false);
-                      setScannedToken('');
-                    }}
-                    className="text-xs font-semibold text-emerald-800 underline cursor-pointer"
-                  >
-                    Rescan
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Step 3: GPS Geofence Verification Card */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="text-sm font-bold text-[#0a1f44] flex items-center gap-2">
-                  <Navigation className="w-4 h-4" />
-                  3. GPS Geofence Verification
-                </h2>
-                <button
-                  onClick={verifyGpsLocation}
-                  disabled={gpsStatus === 'loading'}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0a1f44] hover:underline cursor-pointer disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${gpsStatus === 'loading' ? 'animate-spin' : ''}`} />
-                  {gpsStatus === 'success' ? 'Refresh GPS' : 'Check Location'}
-                </button>
-              </div>
-
-              {gpsStatus === 'idle' && (
-                <div className="text-center py-4 bg-slate-50 rounded-lg border border-slate-200">
-                  <p className="text-xs text-slate-600 mb-3">
-                    Required to prove you are physically within <strong>{settings.allowedRadius}m</strong> of the shop.
-                  </p>
-                  <button
-                    onClick={verifyGpsLocation}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0f2942] text-white text-sm font-semibold hover:bg-[#0a1f44] cursor-pointer"
-                  >
-                    <MapPin className="w-4 h-4" />
-                    Verify My GPS Location
-                  </button>
-                </div>
-              )}
-
-              {gpsStatus === 'loading' && (
-                <div className="text-center py-5 bg-slate-50 rounded-lg border border-slate-200">
-                  <RefreshCw className="w-6 h-6 text-[#0a1f44] animate-spin mx-auto mb-2" />
-                  <p className="text-sm font-semibold text-[#0a1f44]">Fetching GPS coordinates...</p>
-                </div>
-              )}
-
-              {gpsStatus === 'error' && (
-                <div className="bg-red-50 border border-red-200 rounded-lg p-3.5 text-xs text-red-700 flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-bold">GPS Verification Failed</p>
-                    <p>{gpsError}</p>
-                  </div>
-                </div>
-              )}
-
-              {gpsStatus === 'success' && userCoords && (
-                <div
-                  className={`rounded-lg p-4 border ${
-                    isInsideGeofence
-                      ? 'bg-emerald-50 border-emerald-200'
-                      : 'bg-red-50 border-red-200'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${
-                        isInsideGeofence
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-red-600 text-white'
-                      }`}
-                    >
-                      {isInsideGeofence ? (
-                        <>
-                          <ShieldCheck className="w-3.5 h-3.5" />
-                          Inside Shop Zone
-                        </>
-                      ) : (
-                        <>
-                          <ShieldAlert className="w-3.5 h-3.5" />
-                          Outside Shop Zone
-                        </>
-                      )}
-                    </span>
-                    <span className="text-sm font-extrabold text-slate-900">
-                      {distanceMeters} m away
-                    </span>
-                  </div>
-                  <div className="text-xs text-slate-700 flex flex-wrap justify-between gap-2 pt-2 border-t border-black/10">
-                    <span>Allowed Radius: <strong>{settings.allowedRadius}m</strong></span>
-                    <span>GPS Accuracy: <strong>±{userCoords.accuracy}m</strong></span>
-                  </div>
-                  {!isInsideGeofence && (
-                    <p className="mt-2 text-xs font-semibold text-red-700">
-                      Anti-Cheat Lock: Attendance blocked. Move closer to the shop or ask admin to set current location as shop GPS.
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Submit Check-In / Check-Out Button */}
-            <button
-              onClick={handleAttendanceAction}
-              disabled={!qrScanned || gpsStatus !== 'success' || !isInsideGeofence}
-              className={`w-full py-4 rounded-xl font-bold text-base shadow-lg flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                activeLogToday
-                  ? 'bg-amber-600 hover:bg-amber-700 text-white'
-                  : 'bg-[#0a1f44] hover:bg-[#0f2942] text-white'
-              }`}
-            >
-              {activeLogToday ? (
-                <>
-                  <LogOut className="w-5 h-5" />
-                  Confirm Check-Out (End Shift)
-                </>
-              ) : (
-                <>
-                  <LogIn className="w-5 h-5" />
-                  Confirm Check-In (Start Shift)
-                </>
-              )}
-            </button>
-          </div>
-        )}
-
-        {/* ============================================================
-            TAB 2: ADMIN DASHBOARD (PIN PROTECTED)
-        ============================================================ */}
-        {activeTab === 'admin' && (
-          <div>
-            {!isAdminUnlocked ? (
-              <div className="max-w-sm mx-auto bg-white rounded-xl shadow-sm border border-slate-200 p-6 mt-8 text-center">
-                <div className="w-12 h-12 rounded-full bg-[#0a1f44] text-white flex items-center justify-center mx-auto mb-3">
-                  <Lock className="w-6 h-6" />
-                </div>
-                <h2 className="text-lg font-bold text-[#0a1f44]">Admin Access Locked</h2>
-                <p className="text-xs text-slate-500 mt-1 mb-5">
-                  Enter Admin PIN to manage shop GPS, staff, and attendance logs.
-                  <br />
-                  <span className="font-semibold text-[#0a1f44]">(Default PIN: 1234)</span>
-                </p>
-
-                <form onSubmit={handleAdminUnlock} className="space-y-3">
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    placeholder="Enter PIN"
-                    value={pinInput}
-                    onChange={(e) => setPinInput(e.target.value)}
-                    className="w-full text-center tracking-widest text-lg font-bold px-4 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0a1f44]"
-                  />
-                  {pinError && <p className="text-xs text-red-600 font-semibold">{pinError}</p>}
-                  <button
-                    type="submit"
-                    className="w-full py-2.5 rounded-lg bg-[#0a1f44] text-white font-semibold hover:bg-[#0f2942] transition flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <Unlock className="w-4 h-4" />
-                    Unlock Dashboard
-                  </button>
-                </form>
-              </div>
-            ) : (
-              <div className="space-y-6">
-                {/* Admin Header & Lock Button */}
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-xl font-bold text-[#0a1f44]">Admin Dashboard</h2>
-                  <button
-                    onClick={() => setIsAdminUnlocked(false)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    <Lock className="w-3.5 h-3.5" />
-                    Lock Admin
-                  </button>
-                </div>
-
-                {/* KPI Summary Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                      Present Today
-                    </p>
-                    <p className="text-3xl font-extrabold text-[#0a1f44] mt-1">
-                      {presentTodayCount}
-                    </p>
-                  </div>
-                  <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                      Late Today
-                    </p>
-                    <p className="text-3xl font-extrabold text-amber-600 mt-1">
-                      {lateTodayCount}
-                    </p>
-                  </div>
-                  <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                      Total Hours This Month
-                    </p>
-                    <p className="text-3xl font-extrabold text-emerald-600 mt-1">
-                      {totalHoursThisMonth}h
-                    </p>
-                  </div>
-                </div>
-
-                {/* Attendance Logs Table */}
-                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                  <div className="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                    <h3 className="text-base font-bold text-[#0a1f44] flex items-center gap-2">
-                      <FileText className="w-4 h-4" />
-                      Attendance Logs
-                    </h3>
-                    <button
-                      onClick={handleExportCsv}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0a1f44] text-white text-xs font-semibold hover:bg-[#0f2942] cursor-pointer"
-                    >
-                      <Download className="w-4 h-4" />
-                      Export to CSV
-                    </button>
-                  </div>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-sm">
-                      <thead>
-                        <tr className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
-                          <th className="py-3 px-4 font-semibold">Date</th>
-                          <th className="py-3 px-4 font-semibold">Staff Name</th>
-                          <th className="py-3 px-4 font-semibold">Check-In</th>
-                          <th className="py-3 px-4 font-semibold">Check-Out</th>
-                          <th className="py-3 px-4 font-semibold">Hours</th>
-                          <th className="py-3 px-4 font-semibold">Status</th>
-                          <th className="py-3 px-4 font-semibold">GPS Verified</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {logs.length === 0 ? (
-                          <tr>
-                            <td colSpan="7" className="py-8 text-center text-slate-400 text-sm">
-                              No attendance records yet. Use the Staff Check-In tab to log the first entry.
-                            </td>
-                          </tr>
-                        ) : (
-                          logs.map((log) => (
-                            <tr key={log.id} className="hover:bg-slate-50">
-                              <td className="py-3 px-4 font-medium text-slate-700 whitespace-nowrap">
-                                {log.date}
-                              </td>
-                              <td className="py-3 px-4 font-bold text-[#0a1f44] whitespace-nowrap">
-                                {log.staffName}
-                              </td>
-                              <td className="py-3 px-4 whitespace-nowrap">
-                                {formatTime(log.checkInTime)}
-                              </td>
-                              <td className="py-3 px-4 whitespace-nowrap">
-                                {formatTime(log.checkOutTime)}
-                              </td>
-                              <td className="py-3 px-4 font-semibold whitespace-nowrap">
-                                {log.totalHours !== null ? `${log.totalHours}h` : 'Working'}
-                              </td>
-                              <td className="py-3 px-4 whitespace-nowrap">
-                                <span
-                                  className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                                    log.status === 'Late'
-                                      ? 'bg-red-100 text-red-700'
-                                      : 'bg-emerald-100 text-emerald-700'
-                                  }`}
-                                >
-                                  {log.status}
-                                </span>
-                              </td>
-                              <td className="py-3 px-4 text-xs text-slate-600 whitespace-nowrap">
-                                In: <strong>{log.checkInDistance}m</strong>
-                                {log.checkOutDistance !== null && (
-                                  <> / Out: <strong>{log.checkOutDistance}m</strong></>
-                                )}
-                              </td>
-                            </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                {/* Settings & Staff Management Grid */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  {/* Shop Settings Card */}
-                  <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
-                    <h3 className="text-base font-bold text-[#0a1f44] flex items-center gap-2">
-                      <Settings className="w-4 h-4" />
-                      Shop & Geofence Settings
-                    </h3>
-
-                    <div className="space-y-3 text-sm">
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-600 mb-1">
-                          Shop Name
-                        </label>
-                        <input
-                          type="text"
-                          value={settings.shopName}
-                          onChange={(e) =>
-                            setSettings((prev) => ({ ...prev, shopName: e.target.value }))
-                          }
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300"
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-3">
-                        <div>
-                          <label className="block text-xs font-semibold text-slate-600 mb-1">
-                            Opening Time
-                          </label>
-                          <input
-                            type="time"
-                            value={settings.openingTime}
-                            onChange={(e) =>
-                              setSettings((prev) => ({ ...prev, openingTime: e.target.value }))
-                            }
-                            className="w-full px-2.5 py-2 rounded-lg border border-slate-300"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold text-slate-600 mb-1">
-                            Closing Time
-                          </label>
-                          <input
-                            type="time"
-                            value={settings.closingTime}
-                            onChange={(e) =>
-                              setSettings((prev) => ({ ...prev, closingTime: e.target.value }))
-                            }
-                            className="w-full px-2.5 py-2 rounded-lg border border-slate-300"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold text-slate-600 mb-1">
-                            Radius (m)
-                          </label>
-                          <input
-                            type="number"
-                            min="10"
-                            max="500"
-                            value={settings.allowedRadius}
-                            onChange={(e) =>
-                              setSettings((prev) => ({
-                                ...prev,
-                                allowedRadius: Number(e.target.value)
-                              }))
-                            }
-                            className="w-full px-2.5 py-2 rounded-lg border border-slate-300"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="pt-2 border-t border-slate-100">
-                        <div className="flex items-center justify-between mb-2">
-                          <label className="text-xs font-semibold text-slate-600">
-                            Shop GPS Coordinates
-                          </label>
-                          <button
-                            type="button"
-                            onClick={handleCaptureShopGps}
-                            disabled={isCapturingShopGps}
-                            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0a1f44] hover:underline cursor-pointer"
-                          >
-                            <MapPin className="w-3.5 h-3.5" />
-                            {isCapturingShopGps
-                              ? 'Capturing...'
-                              : 'Set Current Location as Shop GPS'}
-                          </button>
-                        </div>
-                        <div className="grid grid-cols-2 gap-3">
-                          <input
-                            type="number"
-                            step="any"
-                            placeholder="Latitude"
-                            value={settings.shopLat}
-                            onChange={(e) =>
-                              setSettings((prev) => ({ ...prev, shopLat: e.target.value }))
-                            }
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-xs"
-                          />
-                          <input
-                            type="number"
-                            step="any"
-                            placeholder="Longitude"
-                            value={settings.shopLng}
-                            onChange={(e) =>
-                              setSettings((prev) => ({ ...prev, shopLng: e.target.value }))
-                            }
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-xs"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                        <form onSubmit={handleUpdatePin} className="flex gap-2">
-                          <input
-                            type="password"
-                            inputMode="numeric"
-                            placeholder="New PIN (4-6 digits)"
-                            value={newPinInput}
-                            onChange={(e) => setNewPinInput(e.target.value)}
-                            className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs w-36"
-                          />
-                          <button
-                            type="submit"
-                            className="px-3 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-semibold hover:bg-slate-900 cursor-pointer"
-                          >
-                            Update PIN
-                          </button>
-                        </form>
-                        <button
-                          type="button"
-                          onClick={handleRegenerateQr}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 hover:underline cursor-pointer"
-                        >
-                          <RefreshCw className="w-3.5 h-3.5" />
-                          Rotate QR Token
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Staff Management Card */}
-                  <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
-                    <h3 className="text-base font-bold text-[#0a1f44] flex items-center gap-2">
-                      <Users className="w-4 h-4" />
-                      Staff Management
-                    </h3>
-
-                    <form onSubmit={handleAddStaff} className="flex flex-col sm:flex-row gap-2">
-                      <input
-                        type="text"
-                        placeholder="Staff Full Name"
-                        value={newStaffName}
-                        onChange={(e) => setNewStaffName(e.target.value)}
-                        className="flex-1 px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                      />
-                      <input
-                        type="text"
-                        placeholder="Role (e.g. Operator)"
-                        value={newStaffRole}
-                        onChange={(e) => setNewStaffRole(e.target.value)}
-                        className="sm:w-36 px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                      />
-                      <button
-                        type="submit"
-                        className="inline-flex items-center justify-center gap-1 px-4 py-2 rounded-lg bg-[#0a1f44] text-white text-sm font-semibold hover:bg-[#0f2942] cursor-pointer"
-                      >
-                        <Plus className="w-4 h-4" />
-                        Add
-                      </button>
-                    </form>
-
-                    <ul className="divide-y divide-slate-100 border-t border-slate-100">
-                      {staffList.map((staff) => (
-                        <li
-                          key={staff.id}
-                          className="py-3 flex items-center justify-between gap-2"
-                        >
-                          <div>
-                            <p className="text-sm font-bold text-[#0a1f44]">{staff.name}</p>
-                            <p className="text-xs text-slate-500">
-                              {staff.role} {staff.note ? `• ${staff.note}` : ''}
-                            </p>
-                          </div>
-                          <button
-                            onClick={() => handleRemoveStaff(staff.id)}
-                            className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg cursor-pointer"
-                            title="Remove staff"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ============================================================
-            TAB 3: PRINTABLE A4 QR CODE SHEET
-        ============================================================ */}
-        {activeTab === 'print' && (
-          <div className="space-y-4">
-            {/* Toolbar (Hidden in Print) */}
-            <div className="no-print flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-              <div>
-                <h2 className="text-base font-bold text-[#0a1f44]">
-                  Printable A4 Wall Poster
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Optimized for clean A4 printing. Stick on the shop wall for staff check-in & check-out.
-                </p>
-              </div>
-              <button
-                onClick={() => window.print()}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#0a1f44] text-white text-sm font-bold hover:bg-[#0f2942] shadow cursor-pointer"
-              >
-                <Printer className="w-4 h-4" />
-                Print A4 Sheet
-              </button>
-            </div>
-
-            {/* A4 Sheet Preview / Print Target */}
-            <div className="print-a4-container mx-auto bg-white shadow-xl rounded-xl overflow-hidden max-w-[210mm] min-h-[270mm] flex flex-col justify-between text-center">
-              {/* Top Navy Header */}
-              <div className="bg-[#0a1f44] text-white py-14 px-8">
-                <p className="text-sm font-semibold uppercase tracking-[0.25em] text-blue-200 mb-3">
-                  Official Attendance Point
-                </p>
-                <h1 className="text-4xl font-extrabold tracking-tight leading-tight">
-                  {settings.shopName}
-                </h1>
-                <div className="mt-6 inline-block bg-[#0f2942] px-6 py-2.5 rounded-full">
-                  <span className="text-xl font-bold tracking-wider text-white">
-                    STAFF ATTENDANCE SCAN
-                  </span>
-                </div>
-              </div>
-
-              {/* Center Large Crisp QR Code */}
-              <div className="flex-1 flex flex-col items-center justify-center px-8 py-10 bg-white">
-                <img
-                  src={getQrCodeImageUrl(settings.qrToken, 360)}
-                  alt="Shop Attendance QR Code"
-                  className="w-80 h-80 object-contain mx-auto"
-                />
-                <p className="mt-6 text-xs font-mono tracking-widest text-slate-400">
-                  TOKEN: {settings.qrToken}
-                </p>
-              </div>
-
-              {/* Clean 3-Step Instructions */}
-              <div className="bg-[#0f2942] text-white py-10 px-10">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 max-w-2xl mx-auto">
-                  <div className="flex flex-col items-center gap-2">
-                    <div className="w-10 h-10 rounded-full bg-white text-[#0a1f44] font-extrabold flex items-center justify-center text-lg">
-                      1
-                    </div>
-                    <p className="text-sm font-bold leading-snug">
-                      Enable GPS Location
-                    </p>
-                  </div>
-                  <div className="flex flex-col items-center gap-2">
-                    <div className="w-10 h-10 rounded-full bg-white text-[#0a1f44] font-extrabold flex items-center justify-center text-lg">
-                      2
-                    </div>
-                    <p className="text-sm font-bold leading-snug">
-                      Scan QR Code to Check-In / Check-Out
-                    </p>
-                  </div>
-                  <div className="flex flex-col items-center gap-2">
-                    <div className="w-10 h-10 rounded-full bg-white text-[#0a1f44] font-extrabold flex items-center justify-center text-lg">
-                      3
-                    </div>
-                    <p className="text-sm font-bold leading-snug">
-                      Verify Within {settings.allowedRadius}m of Shop
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </main>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('scan')">Staff Scan</button>
+      <button class="tab-btn" onclick="switchTab('admin')">Admin</button>
     </div>
-  );
-}
+
+    <!-- STAFF SCAN VIEW -->
+    <div id="view-scan">
+      <div class="card">
+        <label for="staff-select">Select Staff Member</label>
+        <select id="staff-select"></select>
+
+        <label for="scan-type">Attendance Type</label>
+        <select id="scan-type">
+          <option value="IN">CHECK IN</option>
+          <option value="OUT">CHECK OUT</option>
+        </select>
+
+        <button class="primary" id="start-scan-btn" onclick="startScanner()">Start QR Camera Scan</button>
+        <button class="secondary hidden" id="stop-scan-btn" onclick="stopScanner()">Stop Camera</button>
+        <div id="reader"></div>
+        <div id="scan-status" class="status"></div>
+      </div>
+
+      <div class="card">
+        <h3 style="font-size:1rem; margin-bottom:10px;">Today's Logs</h3>
+        <div id="today-logs"></div>
+      </div>
+    </div>
+
+    <!-- ADMIN VIEW -->
+    <div id="view-admin" class="hidden">
+      <div id="admin-lock" class="card">
+        <label for="pin-input">Enter Admin PIN</label>
+        <input type="password" id="pin-input" placeholder="1234" inputmode="numeric" />
+        <button class="primary" onclick="unlockAdmin()">Unlock Admin</button>
+        <div id="pin-status" class="status"></div>
+      </div>
+
+      <div id="admin-panel" class="hidden">
+        <div class="card">
+          <h3 style="font-size:1rem; margin-bottom:10px;">Shop Location (50m Geofence)</h3>
+          <p id="admin-gps-info" style="font-size:0.85rem; color:var(--muted); margin-bottom:10px;"></p>
+          <button class="primary" onclick="setShopGPS()">Set Current Location as Shop GPS</button>
+          <button class="secondary" onclick="printQRSheet()">Print A4 QR Sheet</button>
+          <div id="gps-status" class="status"></div>
+        </div>
+
+        <div class="card">
+          <h3 style="font-size:1rem; margin-bottom:10px;">Manage Staff</h3>
+          <input type="text" id="new-staff-name" placeholder="Staff member name" />
+          <button class="primary" onclick="addStaff()">Add Staff</button>
+          <div id="staff-list" style="margin-top:12px;"></div>
+        </div>
+
+        <div class="card">
+          <h3 style="font-size:1rem; margin-bottom:10px;">All Attendance Logs</h3>
+          <button class="secondary" onclick="exportCSV()">Download CSV</button>
+          <div id="all-logs" style="margin-top:12px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PRINTABLE A4 QR POSTER -->
+  <div id="print-sheet">
+    <h1 style="font-size:28px; margin-bottom:10px;">COMMON SERVICE CENTRE</h1>
+    <p style="font-size:18px; margin-bottom:30px;">Scan this QR code to mark Staff Attendance</p>
+    <img id="print-qr-img" src="https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=CSC-ATT-VERIFIED-2026" alt="CSC Attendance QR" style="width:320px; height:320px;" />
+    <p style="margin-top:30px; font-size:14px; color:#333;">Code: CSC-ATT-VERIFIED-2026</p>
+  </div>
+
+  <script>
+    const ADMIN_PIN = '1234';
+    const QR_TOKEN = 'CSC-ATT-VERIFIED-2026';
+    const MAX_RADIUS_METERS = 50;
+
+    let settings = JSON.parse(localStorage.getItem('csc_settings') || '{}');
+    let staff = JSON.parse(localStorage.getItem('csc_staff') || '["Staff 1"]');
+    let logs = JSON.parse(localStorage.getItem('csc_logs') || '[]');
+    let html5QrCode = null;
+
+    function saveData() {
+      localStorage.setItem('csc_settings', JSON.stringify(settings));
+      localStorage.setItem('csc_staff', JSON.stringify(staff));
+      localStorage.setItem('csc_logs', JSON.stringify(logs));
+    }
+
+    function showStatus(id, msg, isOk) {
+      const el = document.getElementById(id);
+      el.textContent = msg;
+      el.className = 'status ' + (isOk ? 'ok' : 'err');
+    }
+
+    function distanceMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = d => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+    }
+
+    function render() {
+      const gpsText = settings.lat ? `Shop GPS: ${settings.lat.toFixed(5)}, ${settings.lon.toFixed(5)}` : 'Shop GPS: Not set';
+      document.getElementById('shop-gps-label').textContent = gpsText;
+      document.getElementById('admin-gps-info').textContent = gpsText;
+
+      const select = document.getElementById('staff-select');
+      select.innerHTML = staff.map(s => `<option value="${s}">${s}</option>`).join('');
+
+      document.getElementById('staff-list').innerHTML = staff.map((s, i) => `
+        <div class="list-item">
+          <span>${s}</span>
+          <button class="danger" onclick="removeStaff(${i})">Remove</button>
+        </div>
+      `).join('') || '<p style="color:var(--muted); font-size:0.85rem;">No staff added.</p>';
+
+      const today = new Date().toLocaleDateString('en-IN');
+      const todayEntries = logs.filter(l => l.date === today);
+      document.getElementById('today-logs').innerHTML = todayEntries.map(l => `
+        <div class="list-item">
+          <span><strong>${l.name}</strong> — ${l.type} (${l.distance}m)</span>
+          <span style="color:var(--muted);">${l.time}</span>
+        </div>
+      `).join('') || '<p style="color:var(--muted); font-size:0.85rem;">No scans yet today.</p>';
+
+      document.getElementById('all-logs').innerHTML = logs.slice(0, 50).map(l => `
+        <div class="list-item">
+          <span><strong>${l.name}</strong> — ${l.type} (${l.distance}m)</span>
+          <span style="color:var(--muted); font-size:0.8rem;">${l.date} ${l.time}</span>
+        </div>
+      `).join('') || '<p style="color:var(--muted); font-size:0.85rem;">No attendance logs recorded.</p>';
+    }
+
+    function switchTab(tab) {
+      stopScanner();
+      document.querySelectorAll('.tab-btn').forEach((b, i) => {
+        b.classList.toggle('active', (tab === 'scan' && i === 0) || (tab === 'admin' && i === 1));
+      });
+      document.getElementById('view-scan').classList.toggle('hidden', tab !== 'scan');
+      document.getElementById('view-admin').classList.toggle('hidden', tab !== 'admin');
+    }
+
+    function unlockAdmin() {
+      const pin = document.getElementById('pin-input').value;
+      if (pin === ADMIN_PIN) {
+        document.getElementById('admin-lock').classList.add('hidden');
+        document.getElementById('admin-panel').classList.remove('hidden');
+      } else {
+        showStatus('pin-status', 'Incorrect PIN.', false);
+      }
+    }
+
+    function setShopGPS() {
+      if (!navigator.geolocation) {
+        showStatus('gps-status', 'GPS not supported on this device.', false);
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          settings.lat = pos.coords.latitude;
+          settings.lon = pos.coords.longitude;
+          saveData();
+          render();
+          showStatus('gps-status', 'Shop GPS saved successfully.', true);
+        },
+        () => showStatus('gps-status', 'Location permission denied. Allow GPS in browser settings.', false),
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+
+    function addStaff() {
+      const name = document.getElementById('new-staff-name').value.trim();
+      if (!name) return;
+      staff.push(name);
+      document.getElementById('new-staff-name').value = '';
+      saveData();
+      render();
+    }
+
+    function removeStaff(index) {
+      staff.splice(index, 1);
+      saveData();
+      render();
+    }
+
+    function printQRSheet() {
+      window.print();
+    }
+
+    function exportCSV() {
+      const rows = [['Date', 'Time', 'Name', 'Type', 'Distance(m)'], ...logs.map(l => [l.date, l.time, l.name, l.type, l.distance])];
+      const csv = rows.map(r => r.join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'csc-attendance.csv';
+      a.click();
+    }
+
+    function startScanner() {
+      if (!settings.lat) {
+        showStatus('scan-status', 'Admin must set Shop GPS first.', false);
+        return;
+      }
+      document.getElementById('start-scan-btn').classList.add('hidden');
+      document.getElementById('stop-scan-btn').classList.remove('hidden');
+
+      html5QrCode = new Html5Qrcode('reader');
+      html5QrCode.start(
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: { width: 220, height: 220 } },
+        onScanSuccess,
+        () => {}
+      ).catch(() => {
+        showStatus('scan-status', 'Camera permission denied or unavailable.', false);
+        stopScanner();
+      });
+    }
+
+    function stopScanner() {
+      document.getElementById('start-scan-btn').classList.remove('hidden');
+      document.getElementById('stop-scan-btn').classList.add('hidden');
+      if (html5QrCode) {
+        html5QrCode.stop().catch(() => {});
+        html5QrCode = null;
+      }
+    }
+
+    function onScanSuccess(decodedText) {
+      stopScanner();
+      if (decodedText !== QR_TOKEN) {
+        showStatus('scan-status', 'Invalid QR code. Scan the official CSC poster.', false);
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          const dist = distanceMeters(pos.coords.latitude, pos.coords.longitude, settings.lat, settings.lon);
+          if (dist > MAX_RADIUS_METERS) {
+            showStatus('scan-status', `Too far from shop (${dist}m). Must be within 50m.`, false);
+            return;
+          }
+          const name = document.getElementById('staff-select').value;
+          const type = document.getElementById('scan-type').value;
+          const now = new Date();
+          logs.unshift({
+            name,
+            type,
+            distance: dist,
+            date: now.toLocaleDateString('en-IN'),
+            time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+          });
+          saveData();
+          render();
+          showStatus('scan-status', `${name} marked ${type} (${dist}m from shop).`, true);
+        },
+        () => showStatus('scan-status', 'Location check failed. Allow GPS and try again.', false),
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+
+    render();
+  </script>
+</body>
+</html>
