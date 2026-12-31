@@ -102,7 +102,7 @@
   <script>
     const QR_PAYLOAD = 'CSC-ATT-VERIFIED-2026';
     const MAX_RADIUS_METERS = 50;
-    const SHEET_URL = 'https://google.com';
+    const SHEET_URL = 'https://script.google.com/macros/s/AKfycbw8yOFNSq70glArU25aplnvOpJZ3i26qGXuQ2VIOIMfFjPuyF3js0kov9UtCJgwAjw/exec';
     const ADMIN_PIN = '1234';
 
     const STORAGE_KEYS = {
@@ -130,7 +130,7 @@
     function getStaff() {
       const existing = loadJson(STORAGE_KEYS.staff, null);
       if (existing && existing.length) return existing;
-      const defaults = ['Staff 1', 'Staff 2'];
+      const defaults = Array.of('Staff 1', 'Staff 2');
       saveJson(STORAGE_KEYS.staff, defaults);
       return defaults;
     }
@@ -199,7 +199,7 @@
       document.getElementById('gpsMeta').textContent = gpsText;
       document.getElementById('adminGpsInfo').textContent = gpsText;
 
-      const logs = loadJson(STORAGE_KEYS.logs, []);
+      const logs = loadJson(STORAGE_KEYS.logs, Array.of());
       document.getElementById('logBody').innerHTML = logs
         .slice()
         .reverse()
@@ -257,6 +257,4 @@
     }
 
     function exportCsv() {
-      const logs = loadJson(STORAGE_KEYS.logs, []);
-      const rows = [
-        ['Date', 'Time', 'Name', 'Type', 'Distance']
+      const logs = loadJson(STORAGE_KEYS.logs, Array.of());
