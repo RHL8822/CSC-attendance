@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CSC Attendance</title>
-  <script src="https://unpkg.com/html5-qrcode" defer></script>
+  <script src="https://unpkg.com" defer></script>
   <style>
     :root {
       --bg: #0b1628;
@@ -101,7 +101,7 @@
   <script>
     const QR_PAYLOAD = 'CSC-ATT-VERIFIED-2026';
     const MAX_RADIUS_METERS = 50;
-    const SHEET_URL = 'PASTE_YOUR_EXEC_URL_HERE';
+    const SHEET_URL = 'https://google.com';
     const ADMIN_PIN = '1234';
 
     const STORAGE_KEYS = {
@@ -161,19 +161,29 @@
     function showStatus(msg, ok = true) {
       const box = document.getElementById('statusBox');
       box.textContent = msg;
-      box.className = status ${ok ? 'ok' : 'err'};
+      box.className = `status ${ok ? 'ok' : 'err'}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;');
     }
 
     function render() {
       const staff = getStaff();
       const select = document.getElementById('staffSelect');
       const current = select.value;
-      select.innerHTML = staff.map(name => <option value="${name}">${name}</option>).join('');
+      select.innerHTML = staff
+        .map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`)
+        .join('');
       if (current && staff.includes(current)) select.value = current;
 
       const shop = loadJson(STORAGE_KEYS.shop, null);
       const gpsText = shop
-        ? Shop GPS: ${shop.lat.toFixed(5)}, ${shop.lng.toFixed(5)} (${MAX_RADIUS_METERS}m)
+        ? `Shop GPS: ${shop.lat.toFixed(5)}, ${shop.lng.toFixed(5)} (${MAX_RADIUS_METERS}m)`
         : 'Shop GPS: Not set';
       document.getElementById('gpsMeta').textContent = gpsText;
       document.getElementById('adminGpsInfo').textContent = gpsText;
@@ -182,7 +192,7 @@
       document.getElementById('logBody').innerHTML = logs
         .slice()
         .reverse()
-        .map(r => <tr><td>${r.date}</td><td>${r.time}</td><td>${r.name}</td><td>${r.type}</td><td>${r.distance}m</td></tr>)
+        .map(r => `<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.time)}</td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.type)}</td><td>${escapeHtml(r.distance)}m</td></tr>`)
         .join('');
     }
 
@@ -215,7 +225,7 @@
         render();
         alert('Shop GPS saved on this device.');
       } catch (err) {
-        alert(GPS error: ${err.message});
+        alert(`GPS error: ${err.message}`);
       }
     }
 
@@ -234,8 +244,13 @@
 
     function exportCsv() {
       const logs = loadJson(STORAGE_KEYS.logs, []);
-      const rows = [['Date', 'Time', 'Name', 'Type', 'Distance'], ...logs.map(r => [r.date, r.time, r.name, r.type, r.distance])];
-      const csv = rows.map(r => r.map(v => "${String(v).replaceAll('"', '""')}").join(',')).join('\n');
+      const rows = [
+        ['Date', 'Time', 'Name', 'Type', 'Distance'],
+        ...logs.map(r => [r.date, r.time, r.name, r.type, r.distance])
+      ];
+      const csv = rows
+        .map(r => r.map(v => `"${String(v).replaceAll('"', '""')}"`).join(','))
+        .join('\n');
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -259,84 +274,3 @@
         return;
       }
 
-      if (!scanner) {
-        scanner = new Html5Qrcode('reader');
-      }
-      await stopScan();
-
-      try {
-        await scanner.start(
-          { facingMode: 'environment' },
-          { fps: 10, qrbox: { width: 220, height: 220 } },
-          onScanSuccess,
-          () => {}
-        );
-      } catch (err) {
-        showStatus(Camera error: ${err.message || err}, false);
-      }
-    }
-
-    async function onScanSuccess(decodedText) {
-      if (isHandlingScan) return;
-      isHandlingScan = true;
-      await stopScan();
-
-      if (decodedText.trim() !== QR_PAYLOAD) {
-        showStatus('Invalid QR code for CSC Attendance.', false);
-        isHandlingScan = false;
-        return;
-      }
-
-      const shop = loadJson(STORAGE_KEYS.shop, null);
-      if (!shop) {
-        showStatus('Shop GPS is not set.', false);
-        isHandlingScan = false;
-        return;
-      }
-
-      try {
-        const pos = await getPosition();
-        const dist = distanceMeters(shop.lat, shop.lng, pos.coords.latitude, pos.coords.longitude);
-        if (dist > MAX_RADIUS_METERS) {
-          showStatus(Too far from shop (${dist}m > ${MAX_RADIUS_METERS}m)., false);
-          isHandlingScan = false;
-          return;
-        }
-
-        const now = new Date();
-        const name = document.getElementById('staffSelect').value;
-        const type = document.getElementById('typeSelect').value;
-        const entry = {
-          date: now.toLocaleDateString('en-IN'),
-          time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
-          name,
-          type,
-          distance: dist
-        };
-
-        const logs = loadJson(STORAGE_KEYS.logs, []);
-        logs.push(entry);
-        saveJson(STORAGE_KEYS.logs, logs);
-        render();
-
-        if (SHEET_URL && !SHEET_URL.includes('https://script.google.com/macros/s/AKfycbw8yOFNSq70glArU25aplnvOpJZ3i26qGXuQ2VIOIMfFjPuyF3js0kov9UtCJgwAjw/exec')) {
-          fetch(SHEET_URL, {
-            method: 'POST',
-            mode: 'no-cors',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(entry)
-          }).catch(() => {});
-        }
-
-        showStatus(Recorded ${type} for ${name} (${dist}m)., true);
-      } catch (err) {
-        showStatus(Location error: ${err.message}, false);
-      } finally {
-        isHandlingScan = false;
-      }
-    }
-
-    render();
-  </script>
-</body>
-</html>
