@@ -160,21 +160,29 @@ function showPage() {
     document.getElementById("adminPage").classList.remove("hidden");
   }
 }
-
 function createQR() {
-  const link = new URL(location.href);
+  const box = document.getElementById("qrcode");
 
+  if (box.dataset.created === "yes") {
+    return;
+  }
+
+  const link = new URL(location.href);
   link.search = "";
   link.searchParams.set("staff", "1");
-
-  const box = document.getElementById("qrcode");
-  box.innerHTML = "";
 
   new QRCode(box, {
     text: link.toString(),
     width: 220,
     height: 220,
     correctLevel: QRCode.CorrectLevel.M
+  });
+
+  box.dataset.created = "yes";
+
+  document.getElementById("qrStatus").textContent =
+    "Permanent QR code ready.";
+}
   });
 
   document.getElementById("qrStatus").textContent =
@@ -269,11 +277,16 @@ async function adminLogin() {
 
 function startDashboard() {
   createQR();
+
   loadRecords();
 
-  clearInterval(refreshTimer);
+  if (refreshTimer) {
+    clearInterval(refreshTimer);
+  }
 
-  refreshTimer = setInterval(loadRecords, 10000);
+  refreshTimer = setInterval(function() {
+    loadRecords();
+  }, 10000);
 }
 
 async function loadRecords() {
