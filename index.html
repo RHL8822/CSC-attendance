@@ -1,3 +1,7 @@
+FILE 1 — GitHub "index.html"
+
+Delete everything in your existing "index.html" and paste this:
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -7,117 +11,262 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
 <style>
-*{box-sizing:border-box}
-body{margin:0;background:#101827;color:#f4f7fb;font-family:Arial,sans-serif}
-header{padding:20px;text-align:center;background:#182438}
-h1{margin:0;font-size:23px}
-main{max-width:760px;margin:20px auto;padding:15px}
-.panel{background:#1b2a40;padding:20px;border-radius:15px;margin-bottom:16px}
-h2{margin-top:0;font-size:19px}
-button,input,select{width:100%;padding:14px;border:0;border-radius:9px;font-size:16px;margin:7px 0}
-button{background:#2e83ed;color:white;font-weight:bold;cursor:pointer}
-button:disabled{opacity:.5}
-button.out{background:#d64b4b}
-button.secondary{background:#40536e}
-input,select{background:#f4f7fb;color:#172033}
-#qrcode{background:white;padding:12px;width:max-content;margin:15px auto;border-radius:8px}
-#qrcode img{display:block}
-.muted{color:#b8c5d6;font-size:14px;line-height:1.5}
-.status{padding:12px;border-radius:8px;background:#263b56;margin-top:12px;white-space:pre-wrap}
-table{width:100%;border-collapse:collapse;font-size:14px}
-th,td{padding:11px 7px;text-align:left;border-bottom:1px solid #40536e}
-th{color:#a9cafa}
-.good{color:#62e6a0}
-.wait{color:#ffd36a}
-.hidden{display:none}
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #101827;
+  color: #f4f7fb;
+  font-family: Arial, sans-serif;
+}
+
+header {
+  padding: 20px;
+  text-align: center;
+  background: #182438;
+}
+
+h1 { margin: 0; font-size: 23px; }
+
+main {
+  max-width: 760px;
+  margin: 20px auto;
+  padding: 15px;
+}
+
+.panel {
+  background: #1b2a40;
+  padding: 20px;
+  border-radius: 15px;
+  margin-bottom: 16px;
+}
+
+h2 { margin-top: 0; font-size: 19px; }
+
+button, input, select {
+  width: 100%;
+  padding: 14px;
+  border: 0;
+  border-radius: 9px;
+  font-size: 16px;
+  margin: 7px 0;
+}
+
+button {
+  background: #2e83ed;
+  color: white;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button:disabled { opacity: .5; }
+button.out { background: #d64b4b; }
+button.secondary { background: #40536e; }
+
+input, select {
+  background: #f4f7fb;
+  color: #172033;
+}
+
+#qrcode {
+  background: white;
+  padding: 12px;
+  width: max-content;
+  min-width: 244px;
+  min-height: 244px;
+  margin: 15px auto;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#qrcode img, #qrcode canvas {
+  display: block;
+}
+
+.muted {
+  color: #b8c5d6;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.status {
+  padding: 12px;
+  border-radius: 8px;
+  background: #263b56;
+  margin-top: 12px;
+  white-space: pre-wrap;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+th, td {
+  padding: 11px 7px;
+  text-align: left;
+  border-bottom: 1px solid #40536e;
+}
+
+th { color: #a9cafa; }
+.good { color: #62e6a0; }
+.wait { color: #ffd36a; }
+.hidden { display: none !important; }
 </style>
 </head>
 
 <body>
-<header><h1>CSC Staff Attendance</h1></header>
+
+<header>
+  <h1>CSC Staff Attendance</h1>
+</header>
 
 <main>
 
+<!-- STAFF PAGE -->
 <section id="staffPage" class="panel hidden">
-<h2>Staff Attendance</h2>
-<p class="muted">Select your name and record your attendance.</p>
 
-<label for="staffName">Your name</label>
-<select id="staffName">
-<option value="NIKHILA">NIKHILA</option>
-<option value="NEENU">NEENU</option>
-<option value="SEENA">SEENA</option>
-</select>
+  <h2>Staff Attendance</h2>
+  <p class="muted">Select your name and record your attendance.</p>
 
-<button id="checkInBtn" onclick="submitAttendance('IN')">CHECK IN</button>
-<button id="checkOutBtn" class="out" onclick="submitAttendance('OUT')">CHECK OUT</button>
+  <label for="staffName">Your name</label>
 
-<div id="staffStatus" class="status">Ready to record attendance.</div>
+  <select id="staffName">
+    <option value="NIKHILA">NIKHILA</option>
+    <option value="NEENU">NEENU</option>
+    <option value="SEENA">SEENA</option>
+  </select>
+
+  <button id="checkInBtn" onclick="submitAttendance('IN')">
+    CHECK IN
+  </button>
+
+  <button id="checkOutBtn" class="out" onclick="submitAttendance('OUT')">
+    CHECK OUT
+  </button>
+
+  <div id="staffStatus" class="status">
+    Ready to record attendance.
+  </div>
+
 </section>
 
+<!-- ADMIN PAGE -->
 <section id="adminPage" class="hidden">
 
-<div class="panel">
-<h2>Admin Login</h2>
-<input id="adminPin" type="password" placeholder="Enter admin PIN">
-<button onclick="adminLogin()">OPEN ADMIN DASHBOARD</button>
-<div id="loginStatus" class="status">Enter your admin PIN.</div>
-</div>
+  <div class="panel">
+    <h2>Admin Login</h2>
 
-<div id="dashboard" class="hidden">
+    <input
+      id="adminPin"
+      type="password"
+      placeholder="Enter admin PIN"
+    >
 
-<div class="panel">
-<h2>Permanent Staff QR Code</h2>
-<p class="muted">This QR code stays the same every day. Staff can scan it using their phone camera.</p>
-<div id="qrcode"></div>
-<div id="qrStatus" class="status">Preparing QR code...</div>
-</div>
+    <button onclick="adminLogin()">
+      OPEN ADMIN DASHBOARD
+    </button>
 
-<div class="panel">
-<h2>Today's Live Attendance</h2>
-<p class="muted">Dashboard refreshes every 10 seconds.</p>
-<div id="lastUpdated" class="muted">Waiting for records...</div>
+    <div id="loginStatus" class="status">
+      Enter your admin PIN.
+    </div>
+  </div>
 
-<div style="overflow-x:auto">
-<table>
-<thead>
-<tr>
-<th>Staff</th>
-<th>Check In</th>
-<th>Check Out</th>
-<th>Status</th>
-</tr>
-</thead>
-<tbody id="attendanceRows"></tbody>
-</table>
-</div>
+  <div id="dashboard" class="hidden">
 
-<button class="secondary" onclick="loadRecords()">REFRESH NOW</button>
-<button class="secondary" onclick="adminLogout()">LOG OUT</button>
-</div>
+    <!-- PERMANENT QR -->
+    <div class="panel">
 
-</div>
+      <h2>Permanent Staff QR Code</h2>
+
+      <p class="muted">
+        This is the same QR code every day.
+        Staff can scan it using their phone camera.
+      </p>
+
+      <div id="qrcode"></div>
+
+      <div id="qrStatus" class="status">
+        QR code will appear here.
+      </div>
+
+    </div>
+
+    <!-- ATTENDANCE TABLE -->
+    <div class="panel">
+
+      <h2>Today's Live Attendance</h2>
+
+      <p class="muted">
+        Only attendance records refresh every 10 seconds.
+        The QR code does not refresh.
+      </p>
+
+      <div id="lastUpdated" class="muted">
+        Waiting for records...
+      </div>
+
+      <div style="overflow-x:auto">
+
+        <table>
+          <thead>
+            <tr>
+              <th>Staff</th>
+              <th>Check In</th>
+              <th>Check Out</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+
+          <tbody id="attendanceRows"></tbody>
+        </table>
+
+      </div>
+
+      <button class="secondary" onclick="loadRecords()">
+        REFRESH NOW
+      </button>
+
+      <button class="secondary" onclick="adminLogout()">
+        LOG OUT
+      </button>
+
+    </div>
+  </div>
 </section>
 
 </main>
 
 <script>
-const API_URL = "https://script.google.com/macros/s/AKfycbzq5IYDioCNWTZOimwrm4BxzVSEaj4RAWbRt8zqDHQM-EQ1gX4ssha-sAQNC4rQ6jI/exec";
+
+// YOUR EXISTING APPS SCRIPT URL
+const API_URL =
+"https://script.google.com/macros/s/AKfycbzq5IYDioCNWTZOimwrm4BxzVSEaj4RAWbRt8zqDHQM-EQ1gX4ssha-sAQNC4rQ6jI/exec";
 
 const STAFF = ["NIKHILA", "NEENU", "SEENA"];
 
 let adminPin = "";
 let refreshTimer = null;
 let submitting = false;
+let qrCreated = false;
 
+
+// JSONP SERVER CONNECTION
 function jsonp(params) {
+
   return new Promise((resolve, reject) => {
-    const callback = "cscCallback" + Math.floor(Math.random() * 100000000);
+
+    const callback =
+      "cscCallback" + Math.floor(Math.random() * 100000000);
+
     const script = document.createElement("script");
 
     const timeout = setTimeout(() => {
       cleanup();
-      reject(new Error("Server connection timed out. Check Apps Script deployment."));
+      reject(new Error("Server connection timed out."));
     }, 15000);
 
     function cleanup() {
@@ -143,69 +292,100 @@ function jsonp(params) {
 
     script.onerror = () => {
       cleanup();
-      reject(new Error("Could not connect to attendance server."));
+      reject(new Error("Could not connect to server."));
     };
 
     document.body.appendChild(script);
+
   });
 }
 
+
+// SHOW ADMIN OR STAFF PAGE
 function showPage() {
-  const isStaffPage =
+
+  const isStaff =
     new URLSearchParams(location.search).get("staff") === "1";
 
-  if (isStaffPage) {
-    document.getElementById("staffPage").classList.remove("hidden");
+  if (isStaff) {
+    document.getElementById("staffPage")
+      .classList.remove("hidden");
   } else {
-    document.getElementById("adminPage").classList.remove("hidden");
+    document.getElementById("adminPage")
+      .classList.remove("hidden");
   }
+
 }
+
+
+// CREATE QR ONLY ONCE
 function createQR() {
+
+  if (qrCreated) return;
+
   const box = document.getElementById("qrcode");
 
-  if (box.dataset.created === "yes") {
-    return;
-  }
-
+  // Do not clear or recreate the QR container.
   const link = new URL(location.href);
+
   link.search = "";
+  link.hash = "";
+
   link.searchParams.set("staff", "1");
 
-  new QRCode(box, {
-    text: link.toString(),
-    width: 220,
-    height: 220,
-    correctLevel: QRCode.CorrectLevel.M
-  });
+  try {
 
-  box.dataset.created = "yes";
+    new QRCode(box, {
+      text: link.toString(),
+      width: 220,
+      height: 220,
+      correctLevel: QRCode.CorrectLevel.M
+    });
 
-  document.getElementById("qrStatus").textContent =
-    "Permanent QR code ready.";
+    qrCreated = true;
+
+    document.getElementById("qrStatus").textContent =
+      "Permanent QR code ready. Same QR every day.";
+
+    document.getElementById("qrStatus").className =
+      "status good";
+
+  } catch (error) {
+
+    document.getElementById("qrStatus").textContent =
+      "QR generation failed: " + error.message;
+
+  }
+
 }
-  });
 
-  document.getElementById("qrStatus").textContent =
-    "Permanent QR code ready. Use the same QR every day.";
 
-  document.getElementById("qrStatus").className = "status good";
-}
-
+// STAFF CHECK IN / CHECK OUT
 async function submitAttendance(type) {
+
   if (submitting) return;
 
-  const staff = document.getElementById("staffName").value;
-  const status = document.getElementById("staffStatus");
-  const checkInBtn = document.getElementById("checkInBtn");
-  const checkOutBtn = document.getElementById("checkOutBtn");
+  const staff =
+    document.getElementById("staffName").value;
+
+  const status =
+    document.getElementById("staffStatus");
+
+  const checkInBtn =
+    document.getElementById("checkInBtn");
+
+  const checkOutBtn =
+    document.getElementById("checkOutBtn");
 
   submitting = true;
+
   checkInBtn.disabled = true;
   checkOutBtn.disabled = true;
 
   status.textContent = "Submitting attendance...";
 
   try {
+
     const body = new URLSearchParams({
       action: "attendance",
       staff: staff,
@@ -216,32 +396,44 @@ async function submitAttendance(type) {
       method: "POST",
       mode: "no-cors",
       headers: {
-        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"
+        "Content-Type":
+          "application/x-www-form-urlencoded;charset=UTF-8"
       },
       body: body.toString()
     });
 
     status.textContent =
-      "Request sent. Please ask the admin to verify your attendance on the dashboard.";
+      "Request sent. Please ask admin to verify your attendance.";
 
     status.className = "status wait";
 
   } catch (error) {
+
     status.textContent =
-      "Could not send attendance. Check your internet and try again.";
+      "Could not send attendance. Check internet and try again.";
 
     status.className = "status";
 
   } finally {
+
     submitting = false;
+
     checkInBtn.disabled = false;
     checkOutBtn.disabled = false;
+
   }
+
 }
 
+
+// ADMIN LOGIN
 async function adminLogin() {
-  const pin = document.getElementById("adminPin").value.trim();
-  const status = document.getElementById("loginStatus");
+
+  const pin =
+    document.getElementById("adminPin").value.trim();
+
+  const status =
+    document.getElementById("loginStatus");
 
   if (!pin) {
     status.textContent = "Please enter your admin PIN.";
@@ -251,19 +443,22 @@ async function adminLogin() {
   status.textContent = "Checking PIN...";
 
   try {
+
     const result = await jsonp({
       action: "records",
       pin: pin
     });
 
     if (!result.ok) {
-      status.textContent = result.error || "Login failed.";
+      status.textContent =
+        result.error || "Login failed.";
       return;
     }
 
     adminPin = pin;
 
-    document.getElementById("dashboard").classList.remove("hidden");
+    document.getElementById("dashboard")
+      .classList.remove("hidden");
 
     status.textContent = "Login successful.";
     status.className = "status good";
@@ -271,30 +466,44 @@ async function adminLogin() {
     startDashboard();
 
   } catch (error) {
+
     status.textContent = error.message;
+
   }
+
 }
 
+
+// START DASHBOARD
 function startDashboard() {
+
+  // QR is generated only once.
   createQR();
 
+  // Refresh attendance records only.
   loadRecords();
 
-  if (refreshTimer) {
+  if (refreshTimer !== null) {
     clearInterval(refreshTimer);
   }
 
-  refreshTimer = setInterval(function() {
+  refreshTimer = setInterval(() => {
     loadRecords();
   }, 10000);
+
 }
 
+
+// LOAD ATTENDANCE RECORDS
 async function loadRecords() {
-  const updated = document.getElementById("lastUpdated");
+
+  const updated =
+    document.getElementById("lastUpdated");
 
   if (!adminPin) return;
 
   try {
+
     const result = await jsonp({
       action: "records",
       pin: adminPin
@@ -311,17 +520,22 @@ async function loadRecords() {
       byName[record.staff] = record;
     });
 
-    const body = document.getElementById("attendanceRows");
+    const body =
+      document.getElementById("attendanceRows");
+
+    // Only the table is cleared and rebuilt.
+    // The QR code is not touched.
     body.innerHTML = "";
 
     STAFF.forEach(name => {
+
       const record = byName[name];
 
-      const checkIn = record && record.checkIn
-        ? record.checkIn : "—";
+      const checkIn =
+        record && record.checkIn ? record.checkIn : "—";
 
-      const checkOut = record && record.checkOut
-        ? record.checkOut : "—";
+      const checkOut =
+        record && record.checkOut ? record.checkOut : "—";
 
       let state = "Not checked in";
 
@@ -336,33 +550,53 @@ async function loadRecords() {
       const tr = document.createElement("tr");
 
       [name, checkIn, checkOut, state].forEach(value => {
+
         const td = document.createElement("td");
         td.textContent = value;
         tr.appendChild(td);
+
       });
 
       body.appendChild(tr);
+
     });
 
     updated.textContent =
       "Last refreshed: " + new Date().toLocaleTimeString();
 
   } catch (error) {
+
     updated.textContent = error.message;
+
   }
+
 }
 
+
+// ADMIN LOGOUT
 function adminLogout() {
+
   adminPin = "";
 
-  clearInterval(refreshTimer);
+  if (refreshTimer !== null) {
+    clearInterval(refreshTimer);
+    refreshTimer = null;
+  }
 
-  document.getElementById("dashboard").classList.add("hidden");
+  document.getElementById("dashboard")
+    .classList.add("hidden");
+
   document.getElementById("adminPin").value = "";
-  document.getElementById("loginStatus").textContent = "Logged out.";
+
+  document.getElementById("loginStatus").textContent =
+    "Logged out.";
+
 }
 
+
+// INITIALIZE
 showPage();
+
 </script>
 
 </body>
@@ -372,16 +606,23 @@ showPage();
 
 FILE 2 — Google Apps Script "Code.gs"
 
-Open Google Sheet → Extensions → Apps Script.
+Open Google Sheets → Extensions → Apps Script.
 
-Delete the old code in "Code.gs" and paste this:
+Delete the old "Code.gs" contents and paste:
 
-const ADMIN_PIN = "1234"; // Change this to your own PIN
+const ADMIN_PIN = "1234";
 const SHEET_NAME = "Attendance";
 
-const STAFF_NAMES = ["NIKHILA", "NEENU", "SEENA"];
+const STAFF_NAMES = [
+  "NIKHILA",
+  "NEENU",
+  "SEENA"
+];
 
+
+// GET OR CREATE ATTENDANCE SHEET
 function getSheet() {
+
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
   let sheet = ss.getSheetByName(SHEET_NAME);
@@ -391,31 +632,42 @@ function getSheet() {
   }
 
   if (sheet.getLastRow() === 0) {
+
     sheet.appendRow([
       "Date",
       "Timestamp",
       "Staff",
       "Action"
     ]);
+
   }
 
   return sheet;
+
 }
 
+
+// JSON RESPONSE
 function jsonResponse(data, callback) {
+
   const output = callback
     ? callback + "(" + JSON.stringify(data) + ");"
     : JSON.stringify(data);
 
-  return ContentService.createTextOutput(output)
+  return ContentService
+    .createTextOutput(output)
     .setMimeType(
       callback
         ? ContentService.MimeType.JAVASCRIPT
         : ContentService.MimeType.JSON
     );
+
 }
 
+
+// GET REQUEST
 function doGet(e) {
+
   const params = (e && e.parameter) || {};
 
   const action = params.action || "";
@@ -424,33 +676,43 @@ function doGet(e) {
   if (action === "records") {
 
     if (params.pin !== ADMIN_PIN) {
+
       return jsonResponse({
         ok: false,
         error: "Incorrect admin PIN"
       }, callback);
+
     }
 
     return jsonResponse({
       ok: true,
       records: getTodayRecords()
     }, callback);
+
   }
 
   return jsonResponse({
     ok: false,
     error: "Invalid action"
   }, callback);
+
 }
 
+
+// SAVE ATTENDANCE
 function doPost(e) {
+
   try {
+
     const params = (e && e.parameter) || {};
 
     if (params.action !== "attendance") {
+
       return jsonResponse({
         ok: false,
         error: "Invalid action"
       });
+
     }
 
     const staff = String(params.staff || "")
@@ -462,17 +724,21 @@ function doPost(e) {
       .toUpperCase();
 
     if (!STAFF_NAMES.includes(staff)) {
+
       return jsonResponse({
         ok: false,
         error: "Invalid staff name"
       });
+
     }
 
     if (actionType !== "IN" && actionType !== "OUT") {
+
       return jsonResponse({
         ok: false,
         error: "Invalid attendance action"
       });
+
     }
 
     const action = actionType === "IN"
@@ -483,16 +749,28 @@ function doPost(e) {
 
     const sheet = getSheet();
 
-    sheet.appendRow([
-      Utilities.formatDate(
+    // Prevent simultaneous writes from overlapping.
+    const lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+
+    try {
+
+      sheet.appendRow([
+        Utilities.formatDate(
+          now,
+          Session.getScriptTimeZone(),
+          "yyyy-MM-dd"
+        ),
         now,
-        Session.getScriptTimeZone(),
-        "yyyy-MM-dd"
-      ),
-      now,
-      staff,
-      action
-    ]);
+        staff,
+        action
+      ]);
+
+    } finally {
+
+      lock.releaseLock();
+
+    }
 
     return jsonResponse({
       ok: true,
@@ -500,14 +778,20 @@ function doPost(e) {
     });
 
   } catch (error) {
+
     return jsonResponse({
       ok: false,
       error: error.message
     });
+
   }
+
 }
 
+
+// TODAY'S ATTENDANCE
 function getTodayRecords() {
+
   const sheet = getSheet();
 
   const data = sheet.getDataRange().getValues();
@@ -525,11 +809,18 @@ function getTodayRecords() {
   }));
 
   for (let i = 1; i < data.length; i++) {
+
     const row = data[i];
 
-    const date = row[0];
-    const staff = String(row[2] || "").toUpperCase();
-    const action = String(row[3] || "").toUpperCase();
+    const date = String(row[0] || "");
+
+    const staff = String(row[2] || "")
+      .trim()
+      .toUpperCase();
+
+    const action = String(row[3] || "")
+      .trim()
+      .toUpperCase();
 
     if (date !== today) continue;
 
@@ -554,29 +845,21 @@ function getTodayRecords() {
     if (action === "CHECK OUT") {
       record.checkOut = time;
     }
+
   }
 
   return records;
+
 }
 
-// Run this manually once to create/check the Attendance sheet.
+
+// RUN MANUALLY ONCE
 function testBasic() {
+
   const sheet = getSheet();
 
-  Logger.log("Attendance sheet ready: " + sheet.getName());
+  Logger.log(
+    "Attendance sheet ready: " + sheet.getName()
+  );
+
 }
-
----
-
-Final setup
-
-1. Save "Code.gs".
-2. Run "testBasic()" once and approve permissions if asked.
-3. Go to Deploy → Manage deployments → Edit → New version → Deploy.
-4. Keep the existing deployment URL if the deployment ID has not changed.
-5. Replace GitHub "index.html" and commit the changes.
-6. Open your GitHub Pages website and log in using your admin PIN.
-
-Important: This permanent QR has no rotating token or staff identity verification. Anyone who obtains the QR can submit attendance under one of the three names. Also, the website's “Request sent” message does not prove that Google Sheets saved the record; verify it in the dashboard.
-
-Test one check-in and one check-out before using this for actual staff attendance.
