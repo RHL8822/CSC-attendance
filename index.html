@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -16,6 +15,7 @@ main{max-width:760px;margin:20px auto;padding:15px}
 h2{margin-top:0;font-size:19px}
 button,input,select{width:100%;padding:14px;border:0;border-radius:9px;font-size:16px;margin:7px 0}
 button{background:#2e83ed;color:white;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5;cursor:not-allowed}
 button.out{background:#d64b4b}
 button.secondary{background:#40536e}
 input,select{background:#f4f7fb;color:#172033}
@@ -29,7 +29,6 @@ th{color:#a9cafa}
 .good{color:#62e6a0}
 .wait{color:#ffd36a}
 .hidden{display:none}
-.badge{display:inline-block;padding:5px 8px;border-radius:6px;background:#29466b}
 </style>
 </head>
 <body>
@@ -37,49 +36,49 @@ th{color:#a9cafa}
 <main>
 
 <section id="staffPage" class="panel hidden">
-  <h2>Staff Attendance</h2>
-  <p class="muted">Select your name and record your attendance.</p>
-  <label for="staffName">Your name</label>
-  <select id="staffName">
-    <option value="NIKHILA">NIKHILA</option>
-    <option value="NEENU">NEENU</option>
-    <option value="SEENA">SEENA</option>
-  </select>
-  <button onclick="submitAttendance('IN')">CHECK IN</button>
-  <button class="out" onclick="submitAttendance('OUT')">CHECK OUT</button>
-  <div id="staffStatus" class="status">Scan the current QR code displayed at the CSC.</div>
+<h2>Staff Attendance</h2>
+<p class="muted">Select your name and record your attendance.</p>
+<label for="staffName">Your name</label>
+<select id="staffName">
+<option value="NIKHILA">NIKHILA</option>
+<option value="NEENU">NEENU</option>
+<option value="SEENA">SEENA</option>
+</select>
+<button id="checkInBtn" onclick="submitAttendance('IN')">CHECK IN</button>
+<button id="checkOutBtn" class="out" onclick="submitAttendance('OUT')">CHECK OUT</button>
+<div id="staffStatus" class="status">Scan the current QR code displayed at the CSC.</div>
 </section>
 
 <section id="adminPage" class="hidden">
-  <div class="panel">
-    <h2>Admin Login</h2>
-    <input id="adminPin" type="password" placeholder="Enter admin PIN">
-    <button onclick="adminLogin()">OPEN ADMIN DASHBOARD</button>
-    <div id="loginStatus" class="status">Enter your admin PIN.</div>
-  </div>
+<div class="panel">
+<h2>Admin Login</h2>
+<input id="adminPin" type="password" placeholder="Enter admin PIN">
+<button onclick="adminLogin()">OPEN ADMIN DASHBOARD</button>
+<div id="loginStatus" class="status">Enter your admin PIN.</div>
+</div>
 
-  <div id="dashboard" class="hidden">
-    <div class="panel">
-      <h2>Staff QR Code</h2>
-      <p class="muted">Ask staff to scan this QR code using their phone camera. The QR refreshes automatically.</p>
-      <div id="qrcode"></div>
-      <div id="qrStatus" class="status">Preparing QR code...</div>
-    </div>
+<div id="dashboard" class="hidden">
+<div class="panel">
+<h2>Staff QR Code</h2>
+<p class="muted">Ask staff to scan this QR code using their phone camera.</p>
+<div id="qrcode"></div>
+<div id="qrStatus" class="status">Preparing QR code...</div>
+</div>
 
-    <div class="panel">
-      <h2>Today's Live Attendance</h2>
-      <p class="muted">Dashboard refreshes every 10 seconds.</p>
-      <div id="lastUpdated" class="muted">Waiting for records...</div>
-      <div style="overflow-x:auto">
-        <table>
-          <thead><tr><th>Staff</th><th>Check In</th><th>Check Out</th><th>Status</th></tr></thead>
-          <tbody id="attendanceRows"></tbody>
-        </table>
-      </div>
-      <button class="secondary" onclick="loadRecords()">REFRESH NOW</button>
-      <button class="secondary" onclick="adminLogout()">LOG OUT</button>
-    </div>
-  </div>
+<div class="panel">
+<h2>Today's Live Attendance</h2>
+<p class="muted">Dashboard refreshes every 10 seconds.</p>
+<div id="lastUpdated" class="muted">Waiting for records...</div>
+<div style="overflow-x:auto">
+<table>
+<thead><tr><th>Staff</th><th>Check In</th><th>Check Out</th><th>Status</th></tr></thead>
+<tbody id="attendanceRows"></tbody>
+</table>
+</div>
+<button class="secondary" onclick="loadRecords()">REFRESH NOW</button>
+<button class="secondary" onclick="adminLogout()">LOG OUT</button>
+</div>
+</div>
 </section>
 </main>
 
@@ -91,15 +90,16 @@ let adminPin = "";
 let refreshTimer = null;
 let qrTimer = null;
 let currentToken = "";
+let submitting = false;
 
 function jsonp(params) {
-  return new Promise((resolve,reject) => {
+  return new Promise((resolve, reject) => {
     const callback = "cscCallback" + Math.floor(Math.random()*100000000);
     const script = document.createElement("script");
     const timeout = setTimeout(() => {
       cleanup();
-      reject(new Error("Server connection timed out."));
-    },12000);
+      reject(new Error("Server connection timed out. Check Apps Script deployment."));
+    }, 15000);
 
     function cleanup() {
       clearTimeout(timeout);
@@ -113,7 +113,7 @@ function jsonp(params) {
     };
 
     const url = new URL(API_URL);
-    Object.entries(params).forEach(([k,v]) => url.searchParams.set(k,v));
+    Object.entries(params).forEach(([key,value]) => url.searchParams.set(key,value));
     url.searchParams.set("callback",callback);
     script.src = url.toString();
     script.onerror = () => {
@@ -135,54 +135,78 @@ function showPage() {
 }
 
 async function submitAttendance(type) {
+  if (submitting) return;
+
   const staff = document.getElementById("staffName").value;
   const status = document.getElementById("staffStatus");
+  const checkInBtn = document.getElementById("checkInBtn");
+  const checkOutBtn = document.getElementById("checkOutBtn");
 
   if (!currentToken) {
     status.textContent = "Please scan the current QR code at the CSC.";
     return;
   }
 
+  submitting = true;
+  checkInBtn.disabled = true;
+  checkOutBtn.disabled = true;
   status.textContent = "Submitting attendance...";
+
   try {
     const body = new URLSearchParams({
-      action:"attendance",
-      staff:staff,
-      actionType:type,
-      token:currentToken
+      action: "attendance",
+      staff: staff,
+      actionType: type,
+      token: currentToken
     });
 
-    await fetch(API_URL,{
-      method:"POST",
-      mode:"no-cors",
-      headers:{"Content-Type":"application/x-www-form-urlencoded;charset=UTF-8"},
-      body:body.toString()
+    await fetch(API_URL, {
+      method: "POST",
+      mode: "no-cors",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"
+      },
+      body: body.toString()
     });
 
-    status.textContent = "Request sent. Please wait for the admin dashboard to show your attendance.";
+    status.textContent = "Request sent. Ask the admin to verify attendance in the dashboard.";
     status.className = "status wait";
+
   } catch (err) {
     status.textContent = "Could not send attendance. Check your internet and try again.";
     status.className = "status";
+  } finally {
+    submitting = false;
+    checkInBtn.disabled = false;
+    checkOutBtn.disabled = false;
   }
 }
 
 async function adminLogin() {
   const pin = document.getElementById("adminPin").value.trim();
   const status = document.getElementById("loginStatus");
+
+  if (!pin) {
+    status.textContent = "Please enter your admin PIN.";
+    return;
+  }
+
   status.textContent = "Checking PIN...";
 
   try {
-    const result = await jsonp({action:"records",pin});
+    const result = await jsonp({action:"records",pin:pin});
+
     if (!result.ok) {
-      status.textContent = result.message || "Login failed.";
+      status.textContent = result.error || "Login failed.";
       return;
     }
 
     adminPin = pin;
     document.getElementById("dashboard").classList.remove("hidden");
     status.textContent = "Login successful.";
+    status.className = "status good";
     startDashboard();
+
   } catch (err) {
     status.textContent = err.message;
   }
@@ -199,49 +223,64 @@ function startDashboard() {
 
 async function createQR() {
   const status = document.getElementById("qrStatus");
+
   try {
     const result = await jsonp({action:"token"});
-    if (!result.ok) throw new Error("Could not create QR code.");
+
+    if (!result.ok) {
+      throw new Error(result.error || "Could not create QR code.");
+    }
 
     currentToken = result.token;
+
     const link = new URL(location.href);
     link.search = "";
     link.searchParams.set("token",currentToken);
 
     const box = document.getElementById("qrcode");
     box.innerHTML = "";
+
     new QRCode(box,{
       text:link.toString(),
       width:220,
       height:220,
       correctLevel:QRCode.CorrectLevel.M
     });
-    status.textContent = "QR code ready. It refreshes automatically.";
+
+    status.textContent = "QR code ready. It refreshes automatically every 30 seconds.";
+    status.className = "status good";
+
   } catch (err) {
     status.textContent = err.message;
+    status.className = "status";
   }
 }
 
 async function loadRecords() {
   const updated = document.getElementById("lastUpdated");
+
   try {
     const result = await jsonp({action:"records",pin:adminPin});
-    if (!result.ok) throw new Error(result.message || "Unable to load records.");
+
+    if (!result.ok) {
+      throw new Error(result.error || "Unable to load records.");
+    }
 
     const records = result.records || [];
     const byName = {};
-    records.forEach(r => byName[r.staff] = r);
+    records.forEach(record => byName[record.staff] = record);
 
     const body = document.getElementById("attendanceRows");
     body.innerHTML = "";
 
     STAFF.forEach(name => {
-      const r = byName[name];
-      const checkIn = r ? r.checkIn : "—";
-      const checkOut = r ? r.checkOut : "—";
+      const record = byName[name];
+      const checkIn = record && record.checkIn ? record.checkIn : "—";
+      const checkOut = record && record.checkOut ? record.checkOut : "—";
+
       let state = "Not checked in";
-      if (r && r.checkIn && !r.checkOut) state = "Checked in";
-      if (r && r.checkIn && r.checkOut) state = "Checked out";
+      if (record && record.checkIn && !record.checkOut) state = "Checked in";
+      if (record && record.checkIn && record.checkOut) state = "Checked out";
 
       const tr = document.createElement("tr");
       [name,checkIn,checkOut,state].forEach(value => {
@@ -253,6 +292,7 @@ async function loadRecords() {
     });
 
     updated.textContent = "Last refreshed: " + new Date().toLocaleTimeString();
+
   } catch (err) {
     updated.textContent = err.message;
   }
